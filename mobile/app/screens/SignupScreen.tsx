@@ -1,44 +1,26 @@
 import React, { useState } from "react";
 import {
   View, Text, TextInput, StyleSheet, ScrollView,
-  Pressable, Alert, ActivityIndicator, TextInputProps,
+  Pressable, Alert,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { COLORS as C } from "../../constants/theme";
-import { registerWithEmail, AuthResult } from "../services/authService";
 
-type Props = {
-  onNavigate: (screen: string) => void;
-  onAuthSuccess: (result: AuthResult) => void;
-};
+type Props = { onNavigate: (screen: string) => void };
 
-export default function SignupScreen({ onNavigate, onAuthSuccess }: Props) {
+export default function SignupScreen({ onNavigate }: Props) {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [show, setShow] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
 
-  async function createAccount() {
+  function createAccount() {
     if (!name.trim() || !email.trim() || password.length < 8) {
-      Alert.alert(
-        "Check your details",
-        "Enter your name, email and a password of at least 8 characters."
-      );
+      Alert.alert("Check your details", "Enter your name, email and a password of at least 8 characters.");
       return;
     }
-
-    setSubmitting(true);
-    try {
-      const result = await registerWithEmail(name, email, password);
-      onAuthSuccess(result);
-    } catch (err: unknown) {
-      const message =
-        err instanceof Error ? err.message : "Unable to create account.";
-      Alert.alert("Registration failed", message);
-    } finally {
-      setSubmitting(false);
-    }
+    Alert.alert("Demo account", "Authentication will be connected later.");
+    onNavigate("home");
   }
 
   return (
@@ -63,27 +45,16 @@ export default function SignupScreen({ onNavigate, onAuthSuccess }: Props) {
         Start reporting and tracking issues in your neighbourhood.
       </Text>
 
-      <Field
-        label="Full name"
-        icon="person-outline"
-        placeholder="Enter your full name"
-        value={name}
-        onChangeText={setName}
-        editable={!submitting}
-      />
+      <Field label="Full name" icon="person-outline"
+        placeholder="Enter your full name" value={name}
+        onChangeText={setName} />
 
-      <Field
-        label="Email address"
-        icon="mail-outline"
-        placeholder="you@example.com"
-        value={email}
-        onChangeText={setEmail}
-        keyboardType="email-address"
-        autoCapitalize="none"
-        editable={!submitting}
-      />
+      <Field label="Email address" icon="mail-outline"
+        placeholder="you@example.com" value={email}
+        onChangeText={setEmail} keyboardType="email-address"
+        autoCapitalize="none" />
 
-      <Text style={[s.label, { marginTop: 22 }]}>Password</Text>
+      <Text style={s.label}>Password</Text>
       <View style={s.field}>
         <Ionicons name="lock-closed-outline" size={20} color={C.muted} />
         <TextInput
@@ -93,27 +64,28 @@ export default function SignupScreen({ onNavigate, onAuthSuccess }: Props) {
           value={password}
           onChangeText={setPassword}
           secureTextEntry={!show}
-          editable={!submitting}
         />
         <Pressable onPress={() => setShow(!show)}>
-          <Ionicons
-            name={show ? "eye-off-outline" : "eye-outline"}
-            size={21}
-            color={C.muted}
-          />
+          <Ionicons name={show ? "eye-off-outline" : "eye-outline"}
+            size={21} color={C.muted} />
         </Pressable>
       </View>
 
-      <Pressable
-        style={[s.button, submitting && { opacity: 0.7 }]}
-        onPress={createAccount}
-        disabled={submitting}
-      >
-        {submitting ? (
-          <ActivityIndicator color={C.white} />
-        ) : (
-          <Text style={s.buttonText}>Create account</Text>
-        )}
+      <Pressable style={s.button} onPress={createAccount}>
+        <Text style={s.buttonText}>Create account</Text>
+      </Pressable>
+
+      <View style={s.separator}>
+        <View style={s.line} />
+        <Text style={s.or}>or continue with</Text>
+        <View style={s.line} />
+      </View>
+
+      <Pressable style={s.google} onPress={() =>
+        Alert.alert("Coming soon", "Google authentication will be added later.")
+      }>
+        <Ionicons name="logo-google" size={21} color={C.text} />
+        <Text style={s.googleText}>Continue with Google</Text>
       </Pressable>
 
       <Pressable style={s.bottom} onPress={() => onNavigate("login")}>
@@ -124,12 +96,7 @@ export default function SignupScreen({ onNavigate, onAuthSuccess }: Props) {
   );
 }
 
-type FieldProps = TextInputProps & {
-  label: string;
-  icon: keyof typeof Ionicons.glyphMap;
-};
-
-function Field({ label, icon, ...props }: FieldProps) {
+function Field({ label, icon, ...props }: any) {
   return (
     <View style={{ marginTop: 22 }}>
       <Text style={s.label}>{label}</Text>
@@ -188,6 +155,18 @@ const s = StyleSheet.create({
     alignItems: "center", justifyContent: "center", marginTop: 25,
   },
   buttonText: { color: C.white, fontSize: 16, fontWeight: "900" },
+  separator: {
+    flexDirection: "row", alignItems: "center", gap: 10,
+    marginTop: 20, marginBottom: 38,
+  },
+  line: { flex: 1, height: 1, backgroundColor: C.border },
+  or: { color: C.muted, fontSize: 12 },
+  google: {
+    height: 64, borderWidth: 1, borderColor: C.border,
+    borderRadius: 17, flexDirection: "row",
+    alignItems: "center", justifyContent: "center", gap: 13,
+  },
+  googleText: { color: C.text, fontSize: 15, fontWeight: "800" },
   bottom: { flexDirection: "row", justifyContent: "center", marginTop: 27 },
   muted: { color: C.muted, fontSize: 13 },
   link: { color: C.primary, fontWeight: "900", fontSize: 13 },

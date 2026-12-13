@@ -1,26 +1,22 @@
-import React, { useState, useEffect } from "react";
+
+import React, { useState } from "react";
+
 import {
   View,
   Text,
   StyleSheet,
   Pressable,
   StatusBar,
-  ActivityIndicator,
 } from "react-native";
+
 import { Ionicons } from "@expo/vector-icons";
+
 import {
   SafeAreaProvider,
   SafeAreaView,
 } from "react-native-safe-area-context";
 
 import { COLORS as C } from "./constants/theme";
-import {
-  AuthResult,
-  AuthUser,
-  getSavedToken,
-  getCurrentUser,
-  logout,
-} from "./app/services/authService";
 
 import WelcomeScreen from "./app/screens/WelcomeScreen";
 import SignupScreen from "./app/screens/SignupScreen";
@@ -29,6 +25,10 @@ import HomeScreen from "./app/screens/HomeScreen";
 import ReportScreen from "./app/screens/ReportScreen";
 import ReportsScreen from "./app/screens/ReportsScreen";
 import ProfileScreen from "./app/screens/ProfileScreen";
+
+// -------------------------------------
+// SCREEN TYPES
+// -------------------------------------
 
 type Screen =
   | "welcome"
@@ -39,55 +39,19 @@ type Screen =
   | "reports"
   | "profile";
 
+// -------------------------------------
+// MAIN APPLICATION
+// -------------------------------------
+
 function AppContent() {
   const [screen, setScreen] = useState<Screen>("welcome");
-  const [user, setUser] = useState<AuthUser | null>(null);
-  const [token, setToken] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [refreshTrigger, setRefreshTrigger] = useState(0);
 
-  useEffect(() => {
-    async function restoreSession() {
-      try {
-        const savedToken = await getSavedToken();
-
-        if (savedToken) {
-          const currentUser = await getCurrentUser(savedToken);
-          setToken(savedToken);
-          setUser(currentUser);
-          setScreen("home");
-        }
-      } catch {
-        await logout();
-      } finally {
-        setLoading(false);
-      }
-    }
-
-    restoreSession();
-  }, []);
-
-  function handleAuthSuccess(result: AuthResult) {
-    setToken(result.token);
-    setUser(result.user);
-    setScreen("home");
-  }
-
-  async function handleLogout() {
-    await logout();
-    setToken(null);
-    setUser(null);
-    setScreen("welcome");
-  }
-
+  // Navigation function
   const navigate = (next: string) => {
-    const nextScreen = next as Screen;
-    if (nextScreen === "home" || nextScreen === "reports") {
-      setRefreshTrigger((prev) => prev + 1);
-    }
-    setScreen(nextScreen);
+    setScreen(next as Screen);
   };
 
+  // Check whether bottom navigation is needed
   const isMainScreen = [
     "home",
     "report",
@@ -95,27 +59,23 @@ function AppContent() {
     "profile",
   ].includes(screen);
 
-  if (loading) {
-    return (
-      <SafeAreaView style={styles.safeArea} edges={["top"]}>
-        <StatusBar barStyle="dark-content" />
-        <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color={C.primary} />
-        </View>
-      </SafeAreaView>
-    );
-  }
+  // -----------------------------------
+  // SCREEN RENDERING
+  // -----------------------------------
 
   function renderScreen() {
     switch (screen) {
       case "welcome":
-        return <WelcomeScreen onNavigate={navigate} />;
+        return (
+          <WelcomeScreen
+            onNavigate={navigate}
+          />
+        );
 
       case "signup":
         return (
           <SignupScreen
             onNavigate={navigate}
-            onAuthSuccess={handleAuthSuccess}
           />
         );
 
@@ -123,7 +83,6 @@ function AppContent() {
         return (
           <LoginScreen
             onNavigate={navigate}
-            onAuthSuccess={handleAuthSuccess}
           />
         );
 
@@ -131,61 +90,78 @@ function AppContent() {
         return (
           <HomeScreen
             onNavigate={navigate}
-            user={user}
-            token={token}
-            refreshTrigger={refreshTrigger}
           />
         );
 
       case "report":
-        return (
-          <ReportScreen
-            user={user}
-            token={token}
-            onNavigate={navigate}
-            onSubmitted={() => setRefreshTrigger((prev) => prev + 1)}
-          />
-        );
+        return <ReportScreen />;
 
       case "reports":
-        return (
-          <ReportsScreen
-            user={user}
-            token={token}
-            refreshTrigger={refreshTrigger}
-          />
-        );
+        return <ReportsScreen />;
 
       case "profile":
-        return (
-          <ProfileScreen
-            user={user}
-            token={token}
-            onLogout={handleLogout}
-          />
-        );
+        return <ProfileScreen />;
 
       default:
-        return <WelcomeScreen onNavigate={navigate} />;
+        return (
+          <WelcomeScreen
+            onNavigate={navigate}
+          />
+        );
     }
   }
 
+  // -----------------------------------
+  // BOTTOM NAVIGATION
+  // -----------------------------------
+
   const tabs = [
-    { name: "home", label: "Home", icon: "home-outline" },
-    { name: "report", label: "Report", icon: "add" },
-    { name: "reports", label: "My Reports", icon: "document-text-outline" },
-    { name: "profile", label: "Profile", icon: "person-outline" },
+    {
+      name: "home",
+      label: "Home",
+      icon: "home-outline",
+    },
+    {
+      name: "report",
+      label: "Report",
+      icon: "add",
+    },
+    {
+      name: "reports",
+      label: "My Reports",
+      icon: "document-text-outline",
+    },
+    {
+      name: "profile",
+      label: "Profile",
+      icon: "person-outline",
+    },
   ] as const;
 
+  // -----------------------------------
+  // APPLICATION UI
+  // -----------------------------------
+
   return (
-    <SafeAreaView style={styles.safeArea} edges={["top"]}>
+    <SafeAreaView
+      style={styles.safeArea}
+      edges={["top"]}
+    >
       <StatusBar barStyle="dark-content" />
 
       <View style={styles.container}>
-        <View style={styles.screen}>{renderScreen()}</View>
+
+        {/* MAIN SCREEN */}
+
+        <View style={styles.screen}>
+          {renderScreen()}
+        </View>
+
+        {/* BOTTOM NAVIGATION */}
 
         {isMainScreen && (
           <View style={styles.bottomBar}>
+
             {tabs.map((tab) => {
               const active = screen === tab.name;
 
@@ -194,11 +170,15 @@ function AppContent() {
                   key={tab.name}
                   style={styles.tab}
                   onPress={() => navigate(tab.name)}
+                  accessibilityRole="button"
+                  accessibilityLabel={tab.label}
                 >
                   <View
                     style={[
                       styles.tabIcon,
-                      active && tab.name === "report" && styles.reportIcon,
+                      active &&
+                        tab.name === "report" &&
+                        styles.reportIcon,
                     ]}
                   >
                     <Ionicons
@@ -215,19 +195,29 @@ function AppContent() {
                   </View>
 
                   <Text
-                    style={[styles.tabLabel, active && styles.activeLabel]}
+                    style={[
+                      styles.tabLabel,
+                      active && styles.activeLabel,
+                    ]}
                   >
                     {tab.label}
                   </Text>
+
                 </Pressable>
               );
             })}
+
           </View>
         )}
+
       </View>
     </SafeAreaView>
   );
 }
+
+// -------------------------------------
+// ROOT COMPONENT
+// -------------------------------------
 
 export default function App() {
   return (
@@ -237,7 +227,12 @@ export default function App() {
   );
 }
 
+// -------------------------------------
+// STYLES
+// -------------------------------------
+
 const styles = StyleSheet.create({
+
   safeArea: {
     flex: 1,
     backgroundColor: C.background,
@@ -246,13 +241,6 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: C.background,
-  },
-
-  loadingContainer: {
-    flex: 1,
-    backgroundColor: C.background,
-    alignItems: "center",
-    justifyContent: "center",
   },
 
   screen: {
@@ -301,4 +289,5 @@ const styles = StyleSheet.create({
     color: C.primary,
     fontWeight: "900",
   },
+
 });

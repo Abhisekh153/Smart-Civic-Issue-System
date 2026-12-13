@@ -1,40 +1,17 @@
+
 import React, { useState } from "react";
 import {
   View, Text, TextInput, StyleSheet, ScrollView,
-  Pressable, Alert, ActivityIndicator,
+  Pressable, Alert,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { COLORS as C } from "../../constants/theme";
-import { loginWithEmail, AuthResult } from "../services/authService";
 
-type Props = {
-  onNavigate: (screen: string) => void;
-  onAuthSuccess: (result: AuthResult) => void;
-};
+type Props = { onNavigate: (screen: string) => void };
 
-export default function LoginScreen({ onNavigate, onAuthSuccess }: Props) {
+export default function LoginScreen({ onNavigate }: Props) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [submitting, setSubmitting] = useState(false);
-
-  async function handleLogin() {
-    if (!email.trim() || !password) {
-      Alert.alert("Missing details", "Enter your email and password.");
-      return;
-    }
-
-    setSubmitting(true);
-    try {
-      const result = await loginWithEmail(email, password);
-      onAuthSuccess(result);
-    } catch (err: unknown) {
-      const message =
-        err instanceof Error ? err.message : "Unable to log in right now.";
-      Alert.alert("Login failed", message);
-    } finally {
-      setSubmitting(false);
-    }
-  }
 
   return (
     <ScrollView style={s.page} contentContainerStyle={s.content}>
@@ -62,7 +39,6 @@ export default function LoginScreen({ onNavigate, onAuthSuccess }: Props) {
           onChangeText={setEmail}
           keyboardType="email-address"
           autoCapitalize="none"
-          editable={!submitting}
         />
       </View>
 
@@ -75,7 +51,6 @@ export default function LoginScreen({ onNavigate, onAuthSuccess }: Props) {
           value={password}
           onChangeText={setPassword}
           secureTextEntry
-          editable={!submitting}
         />
       </View>
 
@@ -85,16 +60,14 @@ export default function LoginScreen({ onNavigate, onAuthSuccess }: Props) {
         <Text style={s.link}>Forgot password?</Text>
       </Pressable>
 
-      <Pressable
-        style={[s.button, submitting && { opacity: 0.7 }]}
-        onPress={handleLogin}
-        disabled={submitting}
-      >
-        {submitting ? (
-          <ActivityIndicator color={C.white} />
-        ) : (
-          <Text style={s.buttonText}>Log in</Text>
-        )}
+      <Pressable style={s.button} onPress={() => {
+        if (!email || !password) {
+          Alert.alert("Missing details", "Enter your email and password.");
+          return;
+        }
+        onNavigate("home");
+      }}>
+        <Text style={s.buttonText}>Log in</Text>
       </Pressable>
 
       <Pressable style={s.bottom} onPress={() => onNavigate("signup")}>
