@@ -257,7 +257,7 @@ export default function ReportScreen() {
         {step === 3 && (
           <>
             <View style={s.doneIcon}>
-              <Ionicons filter="clipboard-check" size={38} color={C.primary} />
+              <Ionicons name="clipboard-outline" size={38} color={C.primary} />
             </View>
 
             <Text style={s.reviewTitle}>Review before submitting</Text>
