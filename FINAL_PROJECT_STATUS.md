@@ -64,7 +64,10 @@
 
 ## 6. Actual Testing Results
 - **Python Syntax Check (`py_compile` on `backend/shared_app.py`, `civic_setup/test_app.py`):** **PASSED** (exit code `0`)
+- **Consolidated SQL Migration (`05_Complete_Integration.sql`):** Adds `departments` (7 seeded departments), `department_officers`, `civic_admins`, `complaint_assignments`, `resolution_proofs`, extended `civic_events`, `civic-resolutions` private storage bucket, and role-enforced RPCs.
+- **Role-Based Web Portals:** Dedicated Admin Console (`dashboard.html`, `departments.html`, `complaints.html`, `complaint-details.html`) and Department Officer Portal (`department-dashboard.html`, `department-complaints.html`, `department-complaint-details.html`).
 - **Mocked Supabase Flask Suite (`.\venv\Scripts\python.exe civic_setup\test_app.py`):** **PASSED** (`Mock web checks passed`, exit code `0`)
+- **Web JS Syntax Check (`node --check` on `admin_dashboard/js/*.js`):** **PASSED** (`JS_SYNTAX_OK`, exit code `0`)
 - **TypeScript Check (`npx.cmd tsc --noEmit` in `mobile/`):** **PASSED** (`TSC_EXIT:0`)
 - **Expo Dependency Check (`npx.cmd expo install --check` in `mobile/`):** **PASSED** (`Dependencies are up to date`, `EXPO_CHECK_EXIT:0`)
 - **Live Supabase / Mobile E2E Tests:** **Pending** (requires `SUPABASE_URL` & `SUPABASE_PUBLISHABLE_KEY` in `.env`, `04_Final_Integration.sql` execution in Supabase SQL Editor, and live Expo runtime).

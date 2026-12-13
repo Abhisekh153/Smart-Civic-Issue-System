@@ -17,10 +17,31 @@ document.addEventListener('DOMContentLoaded', () => {
     return;
   }
 
-  loadComplaintDetails();
+  initDetailPage();
   setupImageModal();
   setupStatusUpdateForm();
+  setupAssignDepartmentForm();
+  setupVerificationActions();
 });
+
+async function initDetailPage() {
+  await loadDepartmentsDropdown();
+  await loadComplaintDetails();
+}
+
+async function loadDepartmentsDropdown() {
+  const select = document.getElementById('assignDeptSelect');
+  if (!select) return;
+  const res = await API.get('/departments');
+  if (res && res.ok && res.data && res.data.departments) {
+    res.data.departments.forEach(d => {
+      const opt = document.createElement('option');
+      opt.value = d.id;
+      opt.textContent = d.name;
+      select.appendChild(opt);
+    });
+  }
+}
 
 /** Fetch and Render Complaint Details & History */
 async function loadComplaintDetails() {
@@ -72,15 +93,50 @@ async function loadComplaintDetails() {
     document.getElementById(key).textContent = located ? lat.toFixed(6)+', '+lng.toFixed(6) : 'Location unavailable';
   }
 
-  // Photo
   const imgEl = document.getElementById('complaintImage');
-  const photoWrapper = document.getElementById('photoWrapper');
   const photoSrc = currentComplaint.image_path ? `/${currentComplaint.image_path}` : 'assets/placeholder.svg';
   imgEl.src = photoSrc;
 
-  // Pre-select status in dropdown
+  // Assigned & Recommended Department
+  const assignedDeptEl = document.getElementById('valAssignedDept');
+  const recDeptEl = document.getElementById('valRecommendedDept');
+  const recHintEl = document.getElementById('recommendedDeptHint');
+  const assignSelect = document.getElementById('assignDeptSelect');
+  const assignLabel = document.getElementById('assignDeptBtnLabel');
+
+  if (assignedDeptEl) assignedDeptEl.textContent = currentComplaint.assigned_department_name || 'Unassigned';
+  if (recDeptEl) recDeptEl.textContent = `Recommended: ${currentComplaint.recommended_department_name || 'General Administration'}`;
+  if (recHintEl) recHintEl.textContent = `Auto-recommended from category: ${currentComplaint.recommended_department_name || 'General Administration'}`;
+  if (assignSelect) {
+    assignSelect.value = currentComplaint.assigned_department_id || currentComplaint.recommended_department_id || '';
+  }
+  if (assignLabel) {
+    assignLabel.textContent = currentComplaint.assigned_department_id ? 'Reassign Department' : 'Assign Department';
+  }
+
+  // Resolution Verification Card
+  const verCard = document.getElementById('verificationCard');
+  const verActionBox = document.getElementById('verifyActionBox');
+  if (verCard) {
+    if (currentComplaint.resolution_proof || currentComplaint.status === 'Pending Verification') {
+      verCard.style.display = 'block';
+      document.getElementById('compareOriginalImg').src = photoSrc;
+      const resImgEl = document.getElementById('compareResolutionImg');
+      resImgEl.src = currentComplaint.resolution_image_path ? `/${currentComplaint.resolution_image_path}` : 'assets/placeholder.svg';
+      const proof = currentComplaint.resolution_proof || {};
+      document.getElementById('valResolutionRemark').textContent = proof.completion_remark || 'No completion remark provided.';
+      document.getElementById('verificationStatusPill').textContent = (proof.verification_status || 'pending').toUpperCase();
+      if (verActionBox) {
+        verActionBox.style.display = currentComplaint.status === 'Pending Verification' ? 'block' : 'none';
+      }
+    } else {
+      verCard.style.display = 'none';
+    }
+  }
+
+  // Pre-select status in Review/Reject dropdown
   const statusSelect = document.getElementById('newStatusSelect');
-  if (statusSelect) {
+  if (statusSelect && (currentComplaint.status === 'Under Review' || currentComplaint.status === 'Rejected')) {
     statusSelect.value = currentComplaint.status;
   }
 
@@ -244,6 +300,14 @@ function setupImageModal() {
     });
   }
 
+  const compareResImg = document.getElementById('compareResolutionImg');
+  if (compareResImg && modal) {
+    compareResImg.addEventListener('click', () => {
+      zoomImg.src = compareResImg.src;
+      modal.classList.add('active');
+    });
+  }
+
   if (closeBtn && modal) {
     closeBtn.addEventListener('click', () => {
       modal.classList.remove('active');
@@ -255,4 +319,69 @@ function setupImageModal() {
       modal.classList.remove('active');
     }
   });
+}
+
+function setupAssignDepartmentForm() {
+  const form = document.getElementById('assignDeptForm');
+  const select = document.getElementById('assignDeptSelect');
+  const remarkInput = document.getElementById('assignRemarkText');
+  const btn = document.getElementById('assignDeptBtn');
+  if (!form) return;
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const department_id = select.value;
+    if (!department_id) {
+      showToast('Please select a department.', 'error');
+      return;
+    }
+    btn.disabled = true;
+    const orig = btn.innerHTML;
+    btn.innerHTML = `<span class="loading-spinner"></span> Assigning...`;
+
+    const res = await API.post(`/complaints/${complaintId}/assign`, {
+      department_id,
+      remark: remarkInput.value.trim()
+    });
+    if (res && res.ok && res.data && res.data.success) {
+      showToast('Complaint assigned to department!', 'success');
+      remarkInput.value = '';
+      await loadComplaintDetails();
+    } else {
+      showToast((res && res.data && res.data.message) || 'Assignment failed.', 'error');
+    }
+    btn.disabled = false;
+    btn.innerHTML = orig;
+  });
+}
+
+function setupVerificationActions() {
+  const approveBtn = document.getElementById('approveResolutionBtn');
+  const returnBtn = document.getElementById('returnWorkBtn');
+  const remarkInput = document.getElementById('verifyRemarkText');
+
+  async function submitDecision(decision, btnEl) {
+    const remark = remarkInput ? remarkInput.value.trim() : '';
+    if (decision === 'return' && !remark) {
+      showToast('Please enter corrective remarks before returning work.', 'error');
+      return;
+    }
+    btnEl.disabled = true;
+    const orig = btnEl.innerHTML;
+    btnEl.innerHTML = `<span class="loading-spinner"></span> Processing...`;
+
+    const res = await API.post(`/complaints/${complaintId}/verify`, { decision, remark });
+    if (res && res.ok && res.data && res.data.success) {
+      showToast(decision === 'approve' ? 'Resolution approved!' : 'Returned to department for rework.', 'success');
+      if (remarkInput) remarkInput.value = '';
+      await loadComplaintDetails();
+    } else {
+      showToast((res && res.data && res.data.message) || 'Verification failed.', 'error');
+    }
+    btnEl.disabled = false;
+    btnEl.innerHTML = orig;
+  }
+
+  if (approveBtn) approveBtn.addEventListener('click', () => submitDecision('approve', approveBtn));
+  if (returnBtn) returnBtn.addEventListener('click', () => submitDecision('return', returnBtn));
 }

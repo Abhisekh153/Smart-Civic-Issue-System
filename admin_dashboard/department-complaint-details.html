@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Department Complaint Details - Smart Civic Issue System</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin=""/>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+  <aside class="sidebar">
+    <div class="sidebar-header">
+      <img src="assets/civic_logo.svg" alt="Civic Intelligence" style="width: 36px; height: 36px; border-radius: 8px;">
+      <div class="sidebar-title-group">
+        <h2>Civic Intelligence</h2>
+        <p>Department Portal</p>
+      </div>
+    </div>
+
+    <nav class="sidebar-nav">
+      <div class="nav-label">Department Menu</div>
+      <a href="department-dashboard.html" class="nav-link">
+        <i class="fa-solid fa-gauge-high"></i>
+        <span>Dashboard</span>
+      </a>
+      <a href="department-complaints.html" class="nav-link active">
+        <i class="fa-solid fa-list-check"></i>
+        <span>Assigned Complaints</span>
+      </a>
+    </nav>
+
+    <div class="sidebar-footer">
+      <div class="uni-badge">
+        <i class="fa-solid fa-building-shield"></i>
+        <div class="uni-badge-text">
+          <h4 id="dept-display-name">Department</h4>
+          <p>Tezpur University</p>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <div class="main-wrapper">
+    <header class="topbar">
+      <div class="topbar-left">
+        <button class="sidebar-toggle-btn" id="sidebar-toggle">
+          <i class="fa-solid fa-bars"></i>
+        </button>
+        <div class="topbar-title">
+          <h1 id="deptComplaintHeader">Department Complaint Details</h1>
+          <p>Inspect citizen evidence, update progress, and upload resolution proof</p>
+        </div>
+      </div>
+
+      <div class="topbar-right">
+        <a href="department-complaints.html" class="btn btn-outline btn-sm">
+          <i class="fa-solid fa-arrow-left"></i>
+          <span>Back to Queue</span>
+        </a>
+        <div class="admin-profile">
+          <div class="admin-avatar" id="dept-avatar-initials">DO</div>
+          <div class="admin-info">
+            <h4 id="dept-officer-name">Department Officer</h4>
+            <p>DEPARTMENT OFFICER</p>
+          </div>
+          <button class="logout-btn" onclick="logoutDepartment()">
+            <i class="fa-solid fa-arrow-right-from-bracket"></i>
+            <span>Logout</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main class="content">
+      <div id="deptLoader" style="text-align: center; padding: 60px 0;">
+        <span class="loading-spinner" style="width: 32px; height: 32px;"></span>
+        <p style="margin-top: 12px; color: var(--text-muted);">Loading assigned complaint...</p>
+      </div>
+
+      <div id="deptContent" class="details-layout" style="display: none;">
+        <div style="display: flex; flex-direction: column; gap: 24px;">
+          <div class="card">
+            <div class="card-header">
+              <h2><i class="fa-solid fa-file-lines"></i> <span id="deptCardId">Complaint #--</span></h2>
+              <div id="deptStatusBadge"></div>
+            </div>
+            <div class="card-body">
+              <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 16px; margin-bottom: 18px; padding-bottom: 18px; border-bottom: 1px solid var(--border-color);">
+                <div>
+                  <span style="font-size: 11px; text-transform: uppercase; color: var(--text-muted); font-weight: 600;">Category</span>
+                  <div style="font-size: 14px; font-weight: 600; color: var(--primary); margin-top: 4px;" id="deptCategory">--</div>
+                </div>
+                <div>
+                  <span style="font-size: 11px; text-transform: uppercase; color: var(--text-muted); font-weight: 600;">Severity</span>
+                  <div style="font-size: 14px; font-weight: 600; text-transform: capitalize; margin-top: 4px;" id="deptSeverity">--</div>
+                </div>
+                <div>
+                  <span style="font-size: 11px; text-transform: uppercase; color: var(--text-muted); font-weight: 600;">Assigned Date</span>
+                  <div style="font-size: 13px; margin-top: 4px;" id="deptAssignedDate">--</div>
+                </div>
+              </div>
+
+              <div style="margin-bottom: 18px;">
+                <h4 style="font-size: 13px; font-weight: 600; color: var(--text-muted); text-transform: uppercase; margin-bottom: 8px;">Issue Description</h4>
+                <div style="font-size: 14px; line-height: 1.6; background: #f8fafc; border: 1px solid var(--border-color); padding: 14px; border-radius: 8px;" id="deptDescription">--</div>
+              </div>
+
+              <div>
+                <h4 style="font-size: 13px; font-weight: 600; color: var(--text-muted); text-transform: uppercase; margin-bottom: 8px;"><i class="fa-solid fa-location-dot" style="color: #ef4444;"></i> Location</h4>
+                <div style="font-size: 14px; font-weight: 500;" id="deptAddress">--</div>
+                <div style="font-size: 12px; color: var(--text-muted); margin-top: 4px;" id="deptCoords">--</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h2><i class="fa-solid fa-image"></i> Citizen Evidence Photograph</h2>
+            </div>
+            <div class="card-body">
+              <div class="photo-preview-card">
+                <img id="deptOriginalPhoto" src="assets/placeholder.svg" alt="Citizen Evidence">
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h2><i class="fa-solid fa-map-pin"></i> Location Map</h2>
+            </div>
+            <div class="card-body" style="padding: 0;">
+              <div id="deptDetailMap" class="map-container"></div>
+            </div>
+          </div>
+        </div>
+
+        <div style="display: flex; flex-direction: column; gap: 24px;">
+          <!-- Start Work / Progress Card -->
+          <div class="card" id="deptWorkCard">
+            <div class="card-header">
+              <h2><i class="fa-solid fa-screwdriver-wrench"></i> Departmental Action</h2>
+            </div>
+            <div class="card-body">
+              <div id="startWorkBox" style="display: none; margin-bottom: 16px;">
+                <div class="form-group">
+                  <label for="startRemarkInput">Start Work Remark</label>
+                  <textarea id="startRemarkInput" class="form-control" placeholder="e.g. Field crew dispatched to inspect site..."></textarea>
+                </div>
+                <button type="button" class="btn btn-primary" id="startWorkBtn" style="width: 100%; justify-content: center;">
+                  <i class="fa-solid fa-play"></i>
+                  <span>Mark as In Progress</span>
+                </button>
+              </div>
+
+              <div id="progressBox" style="display: none; margin-bottom: 16px;">
+                <div class="form-group">
+                  <label for="progressRemarkInput">Add Work Progress Remark</label>
+                  <textarea id="progressRemarkInput" class="form-control" placeholder="Describe ongoing field work..."></textarea>
+                </div>
+                <button type="button" class="btn btn-outline" id="addProgressBtn" style="width: 100%; justify-content: center;">
+                  <i class="fa-solid fa-comment-medical"></i>
+                  <span>Save Progress Remark</span>
+                </button>
+              </div>
+
+              <div id="submitResolutionBox" style="display: none;">
+                <hr style="border: 0; border-top: 1px solid var(--border-color); margin: 16px 0;">
+                <h4 style="font-size: 13.5px; font-weight: 700; margin-bottom: 10px;">Upload Resolution Proof</h4>
+                <form id="resolutionUploadForm">
+                  <div class="form-group">
+                    <label for="resolutionPhotoInput">Resolution Photograph (JPEG, PNG, WebP, max 10 MB)</label>
+                    <input type="file" id="resolutionPhotoInput" class="form-control" accept="image/jpeg,image/png,image/webp" required>
+                  </div>
+                  <div class="form-group">
+                    <label for="resolutionRemarkInput">Completion Remarks</label>
+                    <textarea id="resolutionRemarkInput" class="form-control" placeholder="Describe the completed repair work..." required></textarea>
+                  </div>
+                  <button type="submit" class="btn btn-primary" id="submitResolutionBtn" style="width: 100%; justify-content: center;">
+                    <i class="fa-solid fa-cloud-arrow-up"></i>
+                    <span>Submit for Admin Verification</span>
+                  </button>
+                </form>
+              </div>
+
+              <div id="deptReadOnlyNotice" style="display: none; font-size: 13px; color: var(--text-muted);">
+                This complaint is currently awaiting administrator verification or already resolved.
+              </div>
+            </div>
+          </div>
+
+          <!-- Timeline Card -->
+          <div class="card">
+            <div class="card-header">
+              <h2><i class="fa-solid fa-clock-rotate-left"></i> Complaint Timeline</h2>
+            </div>
+            <div class="card-body">
+              <div class="timeline" id="deptTimeline"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <div id="toast-container"></div>
+  <script src="js/api.js"></script>
+  <script src="js/department-complaint-details.js"></script>
+</body>
+</html>

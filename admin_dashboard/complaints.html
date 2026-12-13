@@ -42,6 +42,10 @@
         <i class="fa-solid fa-list-check"></i>
         <span>Complaints</span>
       </a>
+      <a href="departments.html" class="nav-link">
+        <i class="fa-solid fa-building-shield"></i>
+        <span>Departments</span>
+      </a>
       <a href="citizens.html" class="nav-link">
         <i class="fa-solid fa-users"></i>
         <span>Citizens</span>
@@ -135,13 +139,21 @@
             <!-- Loaded dynamically from /api/admin/categories -->
           </select>
 
+          <!-- Department Filter -->
+          <select id="departmentFilter" class="filter-select">
+            <option value="all">All Departments</option>
+          </select>
+
           <!-- Status Filter -->
           <select id="statusFilter" class="filter-select">
             <option value="all">All Statuses</option>
             <option value="Submitted">Submitted</option>
             <option value="Under Review">Under Review</option>
+            <option value="Assigned">Assigned</option>
             <option value="In Progress">In Progress</option>
-            <option value="Resolved">Resolved</option><option value="Rejected">Rejected</option>
+            <option value="Pending Verification">Pending Verification</option>
+            <option value="Resolved">Resolved</option>
+            <option value="Rejected">Rejected</option>
           </select>
 
           <!-- Sort Filter -->
@@ -175,6 +187,7 @@
                   <th>ID</th>
                   <th>Citizen Name</th>
                   <th>Category</th>
+                  <th>Department</th>
                   <th>Description</th>
                   <th>Location</th>
                   <th>Submission Date</th>
@@ -184,7 +197,7 @@
               </thead>
               <tbody id="complaintsTbody">
                 <tr>
-                  <td colspan="8" style="text-align: center; padding: 32px;">
+                  <td colspan="9" style="text-align: center; padding: 32px;">
                     <span class="loading-spinner"></span> Loading complaints...
                   </td>
                 </tr>

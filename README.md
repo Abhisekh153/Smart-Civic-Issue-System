@@ -41,14 +41,11 @@ Smart-Civic-Issue-System/
 
 ### 1. Prepare Supabase (Run Manually in Supabase SQL Editor)
 1. Ensure your base tables (`public.civic_reports`, `public.civic_report_images`) and private `civic-reports` storage bucket exist (from `mobile/supabase/migrations/001_civic_lens.sql`).
-2. Run **`mobile/supabase/migrations/04_Final_Integration.sql`** in the Supabase SQL Editor to add `civic_admins`, `civic_events`, RLS policies, triggers (`civic_start`, `civic_cover_image_sync`), and RPCs (`civic_people`, `civic_change`).
-3. Create your confirmed test citizen and administrator accounts in **Supabase Authentication → Users**, then grant admin role to your administrator UUID:
-   ```sql
-   insert into public.civic_admins(user_id)
-   values ('ADMIN-UUID-HERE')
-   on conflict do nothing;
-   ```
-4. Run **`civic_setup/check.sql`** in the SQL Editor (runs in a rolled-back transaction to verify RLS and permissions).
+2. Run **`mobile/supabase/migrations/05_Complete_Integration.sql`** in the Supabase SQL Editor (skip `001`, `002`, and `04` — `05_Complete_Integration.sql` includes everything).
+3. Run **`mobile/supabase/migrations/06_Assign_Roles.sql`** after replacing the Administrator and Department Officer UUID placeholders.
+4. Optionally run **`mobile/supabase/migrations/07_Verify_Integration.sql`** to verify all 12 RLS/workflow scenarios in a rolled-back transaction.
+
+See [DATABASE_SETUP_GUIDE.md](DATABASE_SETUP_GUIDE.md), [FINAL_PROJECT_STATUS.md](FINAL_PROJECT_STATUS.md), and [docs/diagrams/ARCHITECTURE_DIAGRAMS.md](docs/diagrams/ARCHITECTURE_DIAGRAMS.md) for full details.
 
 ### 2. Configure Environment Variables
 Copy `.env.example` to `.env` in the project root (and `mobile/.env` for Expo) with your actual Supabase URL and publishable key (**never** commit `.env` or use service-role keys in client/web code):

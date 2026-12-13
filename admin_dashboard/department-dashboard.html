@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Department Dashboard - Smart Civic Issue System</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+  <aside class="sidebar">
+    <div class="sidebar-header">
+      <img src="assets/civic_logo.svg" alt="Civic Intelligence" style="width: 36px; height: 36px; border-radius: 8px;">
+      <div class="sidebar-title-group">
+        <h2>Civic Intelligence</h2>
+        <p>Department Portal</p>
+      </div>
+    </div>
+
+    <nav class="sidebar-nav">
+      <div class="nav-label">Department Menu</div>
+      <a href="department-dashboard.html" class="nav-link active">
+        <i class="fa-solid fa-gauge-high"></i>
+        <span>Dashboard</span>
+      </a>
+      <a href="department-complaints.html" class="nav-link">
+        <i class="fa-solid fa-list-check"></i>
+        <span>Assigned Complaints</span>
+      </a>
+    </nav>
+
+    <div class="sidebar-footer">
+      <div class="uni-badge">
+        <i class="fa-solid fa-building-shield"></i>
+        <div class="uni-badge-text">
+          <h4 id="dept-display-name">Department</h4>
+          <p>Tezpur University</p>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <div class="main-wrapper">
+    <header class="topbar">
+      <div class="topbar-left">
+        <button class="sidebar-toggle-btn" id="sidebar-toggle">
+          <i class="fa-solid fa-bars"></i>
+        </button>
+        <div class="topbar-title">
+          <h1>Department Operations Overview</h1>
+          <p>Manage and resolve complaints assigned to your department</p>
+        </div>
+      </div>
+
+      <div class="topbar-right">
+        <div class="admin-profile">
+          <div class="admin-avatar" id="dept-avatar-initials">DO</div>
+          <div class="admin-info">
+            <h4 id="dept-officer-name">Department Officer</h4>
+            <p>DEPARTMENT OFFICER</p>
+          </div>
+          <button class="logout-btn" onclick="logoutDepartment()">
+            <i class="fa-solid fa-arrow-right-from-bracket"></i>
+            <span>Logout</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main class="content">
+      <div class="stats-grid">
+        <div class="stat-card">
+          <div class="stat-info">
+            <p>Total Assigned</p>
+            <h3 id="statTotalAssigned">--</h3>
+          </div>
+          <div class="stat-icon blue"><i class="fa-solid fa-folder-open"></i></div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-info">
+            <p>Assigned</p>
+            <h3 id="statAssigned">--</h3>
+          </div>
+          <div class="stat-icon amber"><i class="fa-solid fa-inbox"></i></div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-info">
+            <p>In Progress</p>
+            <h3 id="statInProgress">--</h3>
+          </div>
+          <div class="stat-icon cyan"><i class="fa-solid fa-screwdriver-wrench"></i></div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-info">
+            <p>Pending Verification</p>
+            <h3 id="statPendingVerification">--</h3>
+          </div>
+          <div class="stat-icon purple"><i class="fa-solid fa-clipboard-check"></i></div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-info">
+            <p>Resolved</p>
+            <h3 id="statResolved">--</h3>
+          </div>
+          <div class="stat-icon green"><i class="fa-solid fa-circle-check"></i></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2><i class="fa-solid fa-list-check"></i> Recent Assigned Complaints</h2>
+          <a href="department-complaints.html" class="btn btn-outline btn-sm">View All</a>
+        </div>
+        <div class="card-body" style="padding: 0;">
+          <div class="table-responsive">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Category</th>
+                  <th>Severity</th>
+                  <th>Description</th>
+                  <th>Assigned Date</th>
+                  <th>Status</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody id="deptRecentTbody">
+                <tr>
+                  <td colspan="7" style="text-align: center; padding: 32px;">
+                    <span class="loading-spinner"></span> Loading assigned complaints...
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <div id="toast-container"></div>
+  <script src="js/api.js"></script>
+  <script src="js/department-dashboard.js"></script>
+</body>
+</html>

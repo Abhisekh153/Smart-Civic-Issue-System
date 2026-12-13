@@ -9,10 +9,34 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 async function initComplaintsPage() {
-  await loadCategories();
+  await Promise.all([loadCategories(), loadDepartmentsFilter()]);
+  const urlParams = new URLSearchParams(window.location.search);
+  const preDept = urlParams.get('department_id');
+  if (preDept && document.getElementById('departmentFilter')) {
+    document.getElementById('departmentFilter').value = preDept;
+  }
+  const preStatus = urlParams.get('status');
+  if (preStatus && document.getElementById('statusFilter')) {
+    document.getElementById('statusFilter').value = preStatus;
+  }
   await loadComplaints();
   setupFilterEvents();
   setupMapModal();
+}
+
+/** Load Departments for Filter Dropdown */
+async function loadDepartmentsFilter() {
+  const res = await API.get('/departments');
+  const select = document.getElementById('departmentFilter');
+  if (!select) return;
+  if (res && res.ok && res.data && res.data.departments) {
+    res.data.departments.forEach(d => {
+      const opt = document.createElement('option');
+      opt.value = d.id;
+      opt.textContent = `${d.name} (${d.total})`;
+      select.appendChild(opt);
+    });
+  }
 }
 
 /** Load Categories for Filter Dropdown */
@@ -39,12 +63,13 @@ async function loadComplaints() {
 
   const search = document.getElementById('searchInput').value.trim();
   const categoryId = document.getElementById('categoryFilter').value;
+  const departmentId = document.getElementById('departmentFilter') ? document.getElementById('departmentFilter').value : 'all';
   const status = document.getElementById('statusFilter').value;
   const sort = document.getElementById('sortFilter').value;
 
   tbody.innerHTML = `
     <tr>
-      <td colspan="8" style="text-align: center; padding: 32px;">
+      <td colspan="9" style="text-align: center; padding: 32px;">
         <span class="loading-spinner"></span> Filtering complaints...
       </td>
     </tr>
@@ -53,6 +78,7 @@ async function loadComplaints() {
   const queryParams = new URLSearchParams({
     search,
     category_id: categoryId,
+    department_id: departmentId,
     status,
     sort
   });
@@ -102,6 +128,11 @@ async function loadComplaints() {
         </span>
       </td>
       <td>
+        <span style="font-size: 12px; font-weight: 600; color: ${c.assigned_department_name ? 'var(--primary)' : 'var(--text-muted)'};">
+          ${c.assigned_department_name || 'Unassigned'}
+        </span>
+      </td>
+      <td>
         <span style="font-size: 12.5px; color: #334155;" title="${c.description}">
           ${c.description.length > 40 ? c.description.substring(0, 40) + '...' : c.description}
         </span>
@@ -130,6 +161,7 @@ async function loadComplaints() {
 function setupFilterEvents() {
   const searchInput = document.getElementById('searchInput');
   const categoryFilter = document.getElementById('categoryFilter');
+  const departmentFilter = document.getElementById('departmentFilter');
   const statusFilter = document.getElementById('statusFilter');
   const sortFilter = document.getElementById('sortFilter');
   const resetBtn = document.getElementById('resetFiltersBtn');
@@ -143,6 +175,7 @@ function setupFilterEvents() {
   }
 
   if (categoryFilter) categoryFilter.addEventListener('change', () => loadComplaints());
+  if (departmentFilter) departmentFilter.addEventListener('change', () => loadComplaints());
   if (statusFilter) statusFilter.addEventListener('change', () => loadComplaints());
   if (sortFilter) sortFilter.addEventListener('change', () => loadComplaints());
 
@@ -150,6 +183,7 @@ function setupFilterEvents() {
     resetBtn.addEventListener('click', () => {
       searchInput.value = '';
       categoryFilter.value = 'all';
+      if (departmentFilter) departmentFilter.value = 'all';
       statusFilter.value = 'all';
       sortFilter.value = 'newest';
       loadComplaints();

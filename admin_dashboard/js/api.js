@@ -145,7 +145,9 @@ function getStatusBadge(status) {
   const map = {
     'Submitted': { class: 'badge-submitted', icon: 'fa-circle-dot' },
     'Under Review': { class: 'badge-under-review', icon: 'fa-magnifying-glass' },
+    'Assigned': { class: 'badge-under-review', icon: 'fa-building-shield' },
     'In Progress': { class: 'badge-in-progress', icon: 'fa-screwdriver-wrench' },
+    'Pending Verification': { class: 'badge-under-review', icon: 'fa-clipboard-check' },
     'Rejected': { class: 'badge-submitted', icon: 'fa-ban' },
     'Resolved': { class: 'badge-resolved', icon: 'fa-circle-check' }
   };
@@ -176,18 +178,87 @@ function setupNavigation() {
   }
 }
 
-// Auto init nav & auth on admin console pages only
+// Auto init nav & auth on admin and department console pages
 const ADMIN_PAGES = new Set([
   'dashboard.html',
   'complaints.html',
   'complaint-details.html',
   'citizens.html',
-  'reports.html'
+  'reports.html',
+  'departments.html'
 ]);
+
+const DEPT_PAGES = new Set([
+  'department-dashboard.html',
+  'department-complaints.html',
+  'department-complaint-details.html'
+]);
+
+const DEPT_API = {
+  baseUrl: '/api/department',
+  get(endpoint) {
+    return API.request(`${this.baseUrl}${endpoint}`, { method: 'GET' });
+  },
+  post(endpoint, body) {
+    return API.request(`${this.baseUrl}${endpoint}`, { method: 'POST', body });
+  },
+  async postForm(endpoint, formData) {
+    try {
+      const response = await fetch(`${this.baseUrl}${endpoint}`, {
+        method: 'POST',
+        body: formData,
+        credentials: 'include'
+      });
+      if (response.status === 401) {
+        window.location.href = '/login.html?expired=1';
+        return null;
+      }
+      const data = await response.json();
+      return { ok: response.ok, status: response.status, data };
+    } catch (err) {
+      return { ok: false, status: 0, data: { success: false, message: 'Network communication error.' } };
+    }
+  }
+};
+
+async function checkDepartmentAuth() {
+  const res = await DEPT_API.get('/me');
+  if (!res || !res.ok || !res.data || !res.data.authenticated) {
+    window.location.href = '/login.html';
+    return;
+  }
+  const user = res.data.user;
+  sessionStorage.setItem('deptUser', JSON.stringify(user));
+
+  const nameEl = document.getElementById('dept-officer-name');
+  if (nameEl) nameEl.textContent = user.name;
+
+  const deptEl = document.getElementById('dept-display-name');
+  if (deptEl) deptEl.textContent = user.department_name || 'Department';
+
+  const avatarEl = document.getElementById('dept-avatar-initials');
+  if (avatarEl && user.name) {
+    avatarEl.textContent = user.name.split(' ').map(n => n[0]).join('').substring(0, 2).toUpperCase();
+  }
+}
+
+async function logoutDepartment() {
+  if (!confirm('Are you sure you want to log out?')) return;
+  try {
+    await DEPT_API.post('/logout', {});
+  } finally {
+    sessionStorage.removeItem('deptUser');
+    window.location.href = '/login.html';
+  }
+}
 
 document.addEventListener('DOMContentLoaded', () => {
   const currentPage = window.location.pathname.split('/').pop();
-  if (!ADMIN_PAGES.has(currentPage)) return;
-  setupNavigation();
-  checkAdminAuth();
+  if (ADMIN_PAGES.has(currentPage)) {
+    setupNavigation();
+    checkAdminAuth();
+  } else if (DEPT_PAGES.has(currentPage)) {
+    setupNavigation();
+    checkDepartmentAuth();
+  }
 });

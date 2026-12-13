@@ -14,12 +14,29 @@ import { supabase } from "../config/supabase";
 import { COLORS } from "../../constants/theme";
 
 const BUCKET = "civic-reports";
+const RES_BUCKET = "civic-resolutions";
 
 type ReportImage = {
   id: string;
   image_path: string;
   sort_order: number;
   imageUrl: string | null;
+};
+
+type ReportEvent = {
+  id: number;
+  old_status: string | null;
+  new_status: string;
+  admin_remark: string | null;
+  actor_role: string | null;
+  updated_at: string;
+};
+
+type ResolutionProof = {
+  id: string;
+  imageUrl: string | null;
+  completion_remark: string | null;
+  verification_remark: string | null;
 };
 
 type Report = {
@@ -31,13 +48,18 @@ type Report = {
   severity: string | null;
   status: string;
   created_at: string;
+  departmentName: string | null;
   images: ReportImage[];
+  events: ReportEvent[];
+  resolutionProof: ResolutionProof | null;
 };
 
 const statusLabel = (status: string) => {
   switch (status) {
-    case "under_review": return "Under review";
-    case "in_progress": return "In progress";
+    case "under_review": return "Under Review";
+    case "assigned": return "Assigned";
+    case "in_progress": return "In Progress";
+    case "pending_verification": return "Pending Verification";
     case "resolved": return "Resolved";
     case "rejected": return "Rejected";
     default: return "Submitted";
@@ -48,8 +70,10 @@ const statusColor = (status: string) => {
   switch (status) {
     case "resolved": return COLORS.success;
     case "rejected": return COLORS.danger;
+    case "assigned": return "#6D28D9";
     case "in_progress":
-    case "under_review": return COLORS.warning;
+    case "under_review":
+    case "pending_verification": return COLORS.warning;
     default: return COLORS.primary;
   }
 };
@@ -88,6 +112,25 @@ export default function ReportsScreen() {
             id,
             image_path,
             sort_order
+          ),
+          departments (
+            name
+          ),
+          civic_events (
+            id,
+            old_status,
+            new_status,
+            admin_remark,
+            actor_role,
+            updated_at
+          ),
+          resolution_proofs (
+            id,
+            image_path,
+            completion_remark,
+            verification_status,
+            verification_remark,
+            created_at
           )
         `)
         .eq("user_id", user.id)
@@ -121,6 +164,37 @@ export default function ReportsScreen() {
             })
           );
 
+          const approvedProofRow =
+            report.status === "resolved"
+              ? [...(report.resolution_proofs || [])]
+                  .filter((p: any) => p.verification_status === "approved")
+                  .sort((a: any, b: any) =>
+                    String(b.created_at).localeCompare(String(a.created_at))
+                  )[0]
+              : null;
+
+          let resolutionProof: ResolutionProof | null = null;
+          if (approvedProofRow) {
+            const { data: resSigned, error: resSignedErr } =
+              await supabase.storage
+                .from(RES_BUCKET)
+                .createSignedUrl(approvedProofRow.image_path, 3600);
+            resolutionProof = {
+              id: approvedProofRow.id,
+              imageUrl: resSignedErr ? null : resSigned.signedUrl,
+              completion_remark: approvedProofRow.completion_remark || null,
+              verification_remark: approvedProofRow.verification_remark || null,
+            };
+          }
+
+          const events: ReportEvent[] = [...(report.civic_events || [])].sort(
+            (a: any, b: any) => (b.id || 0) - (a.id || 0)
+          );
+
+          const deptObj = Array.isArray(report.departments)
+            ? report.departments[0]
+            : report.departments;
+
           return {
             id: report.id,
             description: report.description,
@@ -130,7 +204,10 @@ export default function ReportsScreen() {
             severity: report.severity,
             status: report.status,
             created_at: report.created_at,
+            departmentName: deptObj?.name || null,
             images,
+            events,
+            resolutionProof,
           };
         })
       );
@@ -207,6 +284,46 @@ export default function ReportsScreen() {
       <Text style={styles.metadata}>
         Severity: {item.severity || "Not specified"}
       </Text>
+
+      {item.departmentName ? (
+        <Text style={[styles.metadata, { color: COLORS.primary, fontWeight: "700" }]}>
+          Department: {item.departmentName}
+        </Text>
+      ) : null}
+
+      {item.resolutionProof ? (
+        <View style={{ marginTop: 10, padding: 10, borderRadius: 10, backgroundColor: "#F0FDF4", borderWidth: 1, borderColor: "#BBF7D0" }}>
+          <Text style={{ fontSize: 12, fontWeight: "700", color: COLORS.success, marginBottom: 6 }}>
+            Approved Resolution Proof
+          </Text>
+          {item.resolutionProof.imageUrl ? (
+            <Image
+              source={{ uri: item.resolutionProof.imageUrl }}
+              style={[styles.reportImage, { marginBottom: 6 }]}
+              resizeMode="cover"
+            />
+          ) : null}
+          {item.resolutionProof.completion_remark ? (
+            <Text style={{ fontSize: 12, color: COLORS.text }}>
+              {item.resolutionProof.completion_remark}
+            </Text>
+          ) : null}
+        </View>
+      ) : null}
+
+      {item.events.length > 0 ? (
+        <View style={{ marginTop: 10, paddingTop: 8, borderTopWidth: 1, borderTopColor: COLORS.border }}>
+          <Text style={{ fontSize: 11, fontWeight: "700", color: COLORS.muted, marginBottom: 4 }}>
+            Latest Updates
+          </Text>
+          {item.events.slice(0, 3).map((ev) => (
+            <Text key={ev.id} style={{ fontSize: 11.5, color: COLORS.text, marginTop: 2 }}>
+              • {statusLabel(ev.new_status)}
+              {ev.admin_remark ? `: ${ev.admin_remark}` : ""}
+            </Text>
+          ))}
+        </View>
+      ) : null}
 
       {item.latitude !== null && item.longitude !== null ? (
         <Text style={styles.metadata}>

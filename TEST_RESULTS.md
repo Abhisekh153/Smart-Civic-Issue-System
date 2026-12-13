@@ -1,38 +1,30 @@
-# Civic Lens — Test Results
+# Smart Civic Issue System — Test Results
 
 **Branch:** `feature/supabase-integration`  
 **Test Date:** 2026-12-14  
-**Environment:** Windows PowerShell, Python 3.12 (`.\venv\Scripts\python.exe`)
+**Environment:** Windows PowerShell, Python 3.12.5 (`.\venv\Scripts\python.exe`), Node.js v26.15.0, npm 11.21.3
 
 ---
 
-## 1. Automated Mocked Supabase Backend Suite (`civic_setup/test_app.py`)
-**Command:**
-```powershell
-.\venv\Scripts\python civic_setup\test_app.py
-```
-**Result:** **PASSED** (`Mock web checks passed`, exit code `0`)
+## 1. Automated Local Checks (Passed)
 
-Verified with mocked Supabase HTTP transport (`call` patched):
-- Unauthenticated `GET /api/admin/me` returns `401`.
-- Non-admin citizen `POST /api/admin/login` and `GET /api/admin/complaints` return `403`.
-- Citizen `POST /api/citizen/login` returns `200` and sets `civic` cookie.
-- Cross-citizen access `GET /api/citizen/complaints/user/<other_uuid>` returns `403`.
-- Own citizen report listing returns `200` with HTML-escaped description (`&lt;test&gt;`).
-- Citizen `POST /api/citizen/complaints` enforces `g.user['id']` ownership (ignores spoofed `user_id` form field).
-- Admin login returns `200` and unlocks `dashboard/stats`, `dashboard/charts`, `reports/stats`, `complaints`, `complaints/<id>`, `categories`, `citizens`, `reports/export-csv`, and status transition (`POST /api/admin/complaints/<id>/status`).
-- Admin logout clears cookie so subsequent `GET /api/admin/me` returns `401`.
+| Check | Command | Result |
+|---|---|---|
+| Python Syntax Check | `.\venv\Scripts\python.exe -m py_compile backend\shared_app.py civic_setup\test_app.py` | **PASSED** (`exit 0`) |
+| Mocked Supabase Flask Suite | `.\venv\Scripts\python.exe civic_setup\test_app.py` | **PASSED** (`Mock web checks passed`, `exit 0`) |
+| Web JavaScript Syntax Check | `node --check` on all `admin_dashboard\js\*.js` files | **PASSED** (`JS_SYNTAX_OK`, `exit 0`) |
+| Mobile TypeScript Check | `Set-Location mobile; npx.cmd tsc --noEmit` | **PASSED** (`TSC_EXIT:0`) |
+| Expo Dependency Check | `Set-Location mobile; npx.cmd expo install --check` | **PASSED** (`Dependencies are up to date`, `EXPO_CHECK_EXIT:0`) |
+
+### Covered by `civic_setup/test_app.py` (Mocked Supabase Transport)
+- Unauthenticated `401` and citizen cross-access `403` guards.
+- Admin login redirect (`/dashboard.html`), `/api/admin/departments`, `/api/admin/complaints/<id>/assign`, `/api/admin/complaints/<id>/verify`, `/api/resolution-photo/<id>`, analytics, and formula-safe CSV export.
+- Department Officer login redirect (`/department-dashboard.html`), `403` block from `/api/admin/*`, and access to `/api/department/me`, `/stats`, `/complaints`, `/start`, `/progress`, and multipart `/resolve`.
 
 ---
 
-## 2. TypeScript, Expo & Python Syntax Checks (Passed)
-- **Python Syntax Check (`.\venv\Scripts\python.exe -m py_compile backend\shared_app.py civic_setup\test_app.py`):** **PASSED** (exit code `0`).
-- **TypeScript Check (`npx.cmd tsc --noEmit` in `mobile/`):** **PASSED** (`TSC_EXIT:0`, zero errors after `npm.cmd ci`).
-- **Expo Dependency Check (`npx.cmd expo install --check` in `mobile/`):** **PASSED** (`Dependencies are up to date`, `EXPO_CHECK_EXIT:0`).
-
----
-
-## 3. Untested in This Environment (Requires Live Supabase Credentials)
-- **Live Supabase SQL & RLS (`04_Final_Integration.sql` & `civic_setup/check.sql`):** Not executed automatically against production Supabase; must be reviewed and run manually in Supabase SQL Editor.
-- **Live Web-to-Supabase & Mobile-to-Supabase E2E Flow:** Requires setting `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` in `.env` (currently `.env` contains legacy MySQL variables) and running `backend/shared_app.py` + Expo with your live project.
-- **Supabase Edge Function (`analyze_report`):** Not deployed or invoked live; requires `supabase functions deploy analyze_report` and `GEMINI_API_KEY` secret.
+## 2. Planned / Remaining Live Tests (Require Manual Supabase Setup)
+1. Execute `mobile/supabase/migrations/05_Complete_Integration.sql` in Supabase SQL Editor.
+2. Assign test Administrator & Department Officer UUIDs via `mobile/supabase/migrations/06_Assign_Roles.sql`.
+3. Execute `mobile/supabase/migrations/07_Verify_Integration.sql` (12-scenario rollback verification).
+4. Run live 13-step E2E workflow across Expo mobile app and Flask web dashboard (`shared_app.py`) with real `.env` credentials.

@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Assigned Complaints - Smart Civic Issue System</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+  <aside class="sidebar">
+    <div class="sidebar-header">
+      <img src="assets/civic_logo.svg" alt="Civic Intelligence" style="width: 36px; height: 36px; border-radius: 8px;">
+      <div class="sidebar-title-group">
+        <h2>Civic Intelligence</h2>
+        <p>Department Portal</p>
+      </div>
+    </div>
+
+    <nav class="sidebar-nav">
+      <div class="nav-label">Department Menu</div>
+      <a href="department-dashboard.html" class="nav-link">
+        <i class="fa-solid fa-gauge-high"></i>
+        <span>Dashboard</span>
+      </a>
+      <a href="department-complaints.html" class="nav-link active">
+        <i class="fa-solid fa-list-check"></i>
+        <span>Assigned Complaints</span>
+      </a>
+    </nav>
+
+    <div class="sidebar-footer">
+      <div class="uni-badge">
+        <i class="fa-solid fa-building-shield"></i>
+        <div class="uni-badge-text">
+          <h4 id="dept-display-name">Department</h4>
+          <p>Tezpur University</p>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <div class="main-wrapper">
+    <header class="topbar">
+      <div class="topbar-left">
+        <button class="sidebar-toggle-btn" id="sidebar-toggle">
+          <i class="fa-solid fa-bars"></i>
+        </button>
+        <div class="topbar-title">
+          <h1>Assigned Department Complaints</h1>
+          <p>Inspect evidence, start field work, and upload resolution proof</p>
+        </div>
+      </div>
+
+      <div class="topbar-right">
+        <div class="admin-profile">
+          <div class="admin-avatar" id="dept-avatar-initials">DO</div>
+          <div class="admin-info">
+            <h4 id="dept-officer-name">Department Officer</h4>
+            <p>DEPARTMENT OFFICER</p>
+          </div>
+          <button class="logout-btn" onclick="logoutDepartment()">
+            <i class="fa-solid fa-arrow-right-from-bracket"></i>
+            <span>Logout</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main class="content">
+      <div class="toolbar card" style="padding: 16px 20px;">
+        <div class="search-box">
+          <i class="fa-solid fa-magnifying-glass"></i>
+          <input type="text" id="deptSearchInput" placeholder="Search by ID, category, or location...">
+        </div>
+        <div class="filter-group">
+          <select id="deptStatusFilter" class="filter-select">
+            <option value="all">All Statuses</option>
+            <option value="Assigned">Assigned</option>
+            <option value="In Progress">In Progress</option>
+            <option value="Pending Verification">Pending Verification</option>
+            <option value="Resolved">Resolved</option>
+          </select>
+          <select id="deptSortFilter" class="filter-select">
+            <option value="newest">Newest First</option>
+            <option value="oldest">Oldest First</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2>
+            <i class="fa-solid fa-clipboard-list"></i>
+            <span>Department Work Queue</span>
+            <span id="deptResultsBadge" style="font-size: 12px; font-weight: 500; background: var(--primary-light); color: var(--primary); padding: 3px 10px; border-radius: 12px;">-- records</span>
+          </h2>
+        </div>
+        <div class="card-body" style="padding: 0;">
+          <div class="table-responsive">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Category</th>
+                  <th>Severity</th>
+                  <th>Description</th>
+                  <th>Location</th>
+                  <th>Assigned Date</th>
+                  <th>Status</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody id="deptComplaintsTbody">
+                <tr>
+                  <td colspan="8" style="text-align: center; padding: 32px;">
+                    <span class="loading-spinner"></span> Loading complaints...
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <div id="toast-container"></div>
+  <script src="js/api.js"></script>
+  <script src="js/department-complaints.js"></script>
+</body>
+</html>

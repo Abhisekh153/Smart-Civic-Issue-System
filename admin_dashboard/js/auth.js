@@ -65,12 +65,13 @@ document.addEventListener('DOMContentLoaded', () => {
         const res = await API.post('/login', { email, password });
 
         if (res && res.ok && res.data && res.data.success) {
-          showAlert('Login successful! Redirecting to Dashboard...', 'success');
+          showAlert('Login successful! Redirecting...', 'success');
           sessionStorage.setItem('adminUser', JSON.stringify(res.data.user));
-          showToast('Welcome back, Administrator!', 'success');
-          
+          showToast('Welcome back!', 'success');
+
+          const targetUrl = res.data.redirect_url || '/dashboard.html';
           setTimeout(() => {
-            window.location.href = '/dashboard.html';
+            window.location.href = targetUrl;
           }, 800);
         } else {
           const errMsg = (res && res.data && res.data.message) || 'Invalid administrator credentials.';

@@ -42,6 +42,10 @@
         <i class="fa-solid fa-list-check"></i>
         <span>Complaints</span>
       </a>
+      <a href="departments.html" class="nav-link">
+        <i class="fa-solid fa-building-shield"></i>
+        <span>Departments</span>
+      </a>
       <a href="citizens.html" class="nav-link">
         <i class="fa-solid fa-users"></i>
         <span>Citizens</span>
@@ -154,6 +158,11 @@
                   <span style="font-size: 11px; text-transform: uppercase; color: var(--text-muted); font-weight: 600;">Submission Date</span>
                   <div style="font-size: 13px; font-weight: 500; color: var(--text-main); margin-top: 4px;" id="valDate">--</div>
                 </div>
+                <div>
+                  <span style="font-size: 11px; text-transform: uppercase; color: var(--text-muted); font-weight: 600;">Assigned Department</span>
+                  <div style="font-size: 13.5px; font-weight: 600; color: var(--primary); margin-top: 4px;" id="valAssignedDept">Unassigned</div>
+                  <div style="font-size: 11.5px; color: var(--text-muted);" id="valRecommendedDept">Recommended: --</div>
+                </div>
               </div>
 
               <!-- Description -->
@@ -198,6 +207,46 @@
             </div>
           </div>
 
+          <!-- Resolution Verification Card (Visible when proof exists or Pending Verification) -->
+          <div class="card" id="verificationCard" style="display: none;">
+            <div class="card-header">
+              <h2><i class="fa-solid fa-clipboard-check"></i> Resolution Proof &amp; Verification</h2>
+              <span id="verificationStatusPill" style="font-size: 12px; font-weight: 600; color: var(--primary);">--</span>
+            </div>
+            <div class="card-body">
+              <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin-bottom: 16px;">
+                <div>
+                  <div style="font-size: 11px; font-weight: 700; color: var(--text-muted); text-transform: uppercase; margin-bottom: 6px;">Original Citizen Photo</div>
+                  <img id="compareOriginalImg" src="assets/placeholder.svg" alt="Original Evidence" style="width: 100%; height: 180px; object-fit: cover; border-radius: 8px; border: 1px solid var(--border-color);">
+                </div>
+                <div>
+                  <div style="font-size: 11px; font-weight: 700; color: var(--text-muted); text-transform: uppercase; margin-bottom: 6px;">Department Resolution Photo</div>
+                  <img id="compareResolutionImg" src="assets/placeholder.svg" alt="Resolution Evidence" style="width: 100%; height: 180px; object-fit: cover; border-radius: 8px; border: 1px solid var(--border-color); cursor: pointer;">
+                </div>
+              </div>
+              <div style="background: #f8fafc; border: 1px solid var(--border-color); border-radius: 8px; padding: 12px; font-size: 13px; margin-bottom: 14px;">
+                <strong>Department Completion Remark:</strong>
+                <div id="valResolutionRemark" style="margin-top: 4px; color: #334155;">--</div>
+              </div>
+              <div id="verifyActionBox" style="display: none;">
+                <div class="form-group">
+                  <label for="verifyRemarkText">Verification Remark (required if returning for rework)</label>
+                  <textarea id="verifyRemarkText" class="form-control" placeholder="Enter approval note or corrective instructions for the department..."></textarea>
+                </div>
+                <div style="display: flex; gap: 10px;">
+                  <button type="button" class="btn btn-primary" id="approveResolutionBtn" style="flex: 1; justify-content: center;">
+                    <i class="fa-solid fa-circle-check"></i>
+                    <span>Approve Resolution</span>
+                  </button>
+                  <button type="button" class="btn btn-outline" id="returnWorkBtn" style="flex: 1; justify-content: center; border-color: #ef4444; color: #b91c1c;">
+                    <i class="fa-solid fa-rotate-left"></i>
+                    <span>Return for Rework</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
           <!-- Leaflet Location Map Card -->
           <div class="card">
             <div class="card-header">
@@ -217,20 +266,44 @@
         <!-- Right Column: Status Update Action & Audit Timeline -->
         <div style="display: flex; flex-direction: column; gap: 24px;">
 
-          <!-- Update Status Card -->
+          <!-- Department Assignment Card -->
           <div class="card">
             <div class="card-header">
-              <h2><i class="fa-solid fa-pen-to-square"></i> Update Complaint Status</h2>
+              <h2><i class="fa-solid fa-building-shield"></i> Department Assignment</h2>
+            </div>
+            <div class="card-body">
+              <form id="assignDeptForm">
+                <div class="form-group">
+                  <label for="assignDeptSelect">Select Department</label>
+                  <select id="assignDeptSelect" class="form-control" required>
+                    <option value="">-- Choose Department --</option>
+                  </select>
+                  <div id="recommendedDeptHint" style="font-size: 11.5px; color: var(--primary); margin-top: 6px; font-weight: 600;"></div>
+                </div>
+                <div class="form-group">
+                  <label for="assignRemarkText">Assignment Instructions</label>
+                  <textarea id="assignRemarkText" class="form-control" placeholder="Optional instructions for the department officer..."></textarea>
+                </div>
+                <button type="submit" class="btn btn-primary" style="width: 100%; justify-content: center;" id="assignDeptBtn">
+                  <i class="fa-solid fa-paper-plane"></i>
+                  <span id="assignDeptBtnLabel">Assign Department</span>
+                </button>
+              </form>
+            </div>
+          </div>
+
+          <!-- Review / Reject Card -->
+          <div class="card">
+            <div class="card-header">
+              <h2><i class="fa-solid fa-pen-to-square"></i> Initial Review / Reject</h2>
             </div>
             <div class="card-body">
               <form id="updateStatusForm">
                 <div class="form-group">
-                  <label for="newStatusSelect">New Status</label>
+                  <label for="newStatusSelect">Action Status</label>
                   <select id="newStatusSelect" class="form-control" required>
-                    <option value="Submitted">Submitted</option>
                     <option value="Under Review">Under Review</option>
-                    <option value="In Progress">In Progress</option>
-                    <option value="Resolved">Resolved</option><option value="Rejected">Rejected</option>
+                    <option value="Rejected">Rejected (Invalid Complaint)</option>
                   </select>
                 </div>
 
