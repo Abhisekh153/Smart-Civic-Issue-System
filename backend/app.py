@@ -17,6 +17,7 @@ from backend.routes.citizen_routes import citizen_bp
 from backend.routes.category_routes import category_bp
 from backend.routes.report_routes import report_bp
 from backend.routes.citizen_app_routes import citizen_app_bp
+from backend.routes.mobile_auth_routes import mobile_auth_bp
 
 def create_app():
     app = Flask(__name__, static_folder=Config.FRONTEND_DIR, static_url_path='')
@@ -39,6 +40,7 @@ def create_app():
     app.register_blueprint(category_bp)
     app.register_blueprint(report_bp)
     app.register_blueprint(citizen_app_bp)
+    app.register_blueprint(mobile_auth_bp)
 
     # Route: Serve Uploaded Complaint Media
     @app.route('/uploads/complaints/<path:filename>')
@@ -50,6 +52,14 @@ def create_app():
     def root_route():
         if session.get('user_id') and session.get('role') == 'admin':
             return redirect('/dashboard.html')
+        return redirect('/login.html')
+
+    @app.route('/citizen')
+    def citizen_shortcut():
+        return redirect('/citizen-login.html')
+
+    @app.route('/admin')
+    def admin_shortcut():
         return redirect('/login.html')
 
     # Route: Serve Frontend HTML, CSS, JS assets

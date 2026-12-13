@@ -175,8 +175,18 @@ function setupNavigation() {
   }
 }
 
-// Auto init nav & auth
+// Auto init nav & auth on admin console pages only
+const ADMIN_PAGES = new Set([
+  'dashboard.html',
+  'complaints.html',
+  'complaint-details.html',
+  'citizens.html',
+  'reports.html'
+]);
+
 document.addEventListener('DOMContentLoaded', () => {
+  const currentPage = window.location.pathname.split('/').pop();
+  if (!ADMIN_PAGES.has(currentPage)) return;
   setupNavigation();
   checkAdminAuth();
 });

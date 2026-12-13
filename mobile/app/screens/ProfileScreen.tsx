@@ -1,10 +1,16 @@
-
-import React from "react";
+import React, { useState } from "react";
 import {
   View, Text, StyleSheet, ScrollView, Pressable, Alert,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { COLORS as C } from "../../constants/theme";
+import { AuthUser } from "../services/authService";
+
+type Props = {
+  user: AuthUser | null;
+  token?: string | null;
+  onLogout: () => Promise<void> | void;
+};
 
 const groups = [
   [
@@ -19,7 +25,37 @@ const groups = [
   ],
 ];
 
-export default function ProfileScreen() {
+function getInitials(name?: string, email?: string): string {
+  if (name && name.trim()) {
+    const parts = name.trim().split(/\s+/);
+    if (parts.length >= 2) {
+      return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+    }
+    return parts[0].slice(0, 2).toUpperCase();
+  }
+  if (email && email.trim()) {
+    return email.trim().slice(0, 2).toUpperCase();
+  }
+  return "CI";
+}
+
+export default function ProfileScreen({ user, onLogout }: Props) {
+  const [loggingOut, setLoggingOut] = useState(false);
+
+  const displayName = user?.name?.trim() || "Citizen";
+  const displayEmail = user?.email?.trim() || "Not signed in";
+  const initials = getInitials(user?.name, user?.email);
+
+  async function handleLogoutPress() {
+    if (loggingOut) return;
+    setLoggingOut(true);
+    try {
+      await onLogout();
+    } finally {
+      setLoggingOut(false);
+    }
+  }
+
   return (
     <ScrollView style={s.page} contentContainerStyle={s.content}>
       <View style={s.header}>
@@ -37,11 +73,11 @@ export default function ProfileScreen() {
 
       <View style={s.profileCard}>
         <View style={s.avatar}>
-          <Text style={s.initials}>CN</Text>
+          <Text style={s.initials}>{initials}</Text>
         </View>
 
-        <Text style={s.name}>Citizen Name</Text>
-        <Text style={s.email}>citizen@example.com</Text>
+        <Text style={s.name}>{displayName}</Text>
+        <Text style={s.email}>{displayEmail}</Text>
 
         <View style={s.divider} />
 
@@ -84,11 +120,12 @@ export default function ProfileScreen() {
       ))}
 
       <Pressable
-        style={s.logout}
-        onPress={() => Alert.alert("Log out", "Authentication is not connected yet.")}
+        style={[s.logout, loggingOut && { opacity: 0.7 }]}
+        onPress={handleLogoutPress}
+        disabled={loggingOut}
       >
         <Ionicons name="log-out-outline" size={20} color={C.danger} />
-        <Text style={s.logoutText}>Log out</Text>
+        <Text style={s.logoutText}>{loggingOut ? "Logging out..." : "Log out"}</Text>
       </Pressable>
     </ScrollView>
   );

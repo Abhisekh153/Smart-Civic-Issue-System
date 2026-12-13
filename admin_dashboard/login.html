@@ -3,75 +3,205 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Admin Login - Civic Intelligence</title>
-  
+  <title>Civic Intelligence - Sign In</title>
+
   <!-- Font Awesome 6 Icons -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-  
+
   <!-- Google Fonts: Plus Jakarta Sans -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  
+
   <!-- Custom Stylesheet -->
   <link rel="stylesheet" href="css/style.css">
 
   <style>
-    body.login-page {
-      background: radial-gradient(circle at 10% 20%, #0d281e 0%, #071711 90%);
+    body.auth-split-body {
+      background-color: #ffffff;
+      min-height: 100vh;
+      display: flex;
+      align-items: stretch;
+      padding: 0;
+      margin: 0;
+    }
+
+    .split-container {
+      display: flex;
+      width: 100vw;
+      min-height: 100vh;
+    }
+
+    /* Left Hero Side (Matching Citizen Page) */
+    .split-left-panel {
+      flex: 1.1;
+      background: #eaf3ed;
+      padding: 60px 50px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      position: relative;
+    }
+
+    .hero-art-box {
+      background: #e0eee4;
+      border-radius: var(--radius-lg);
+      padding: 40px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      box-shadow: var(--shadow-sm);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .hero-art-box img {
+      max-width: 100%;
+      height: auto;
+      border-radius: var(--radius-md);
+    }
+
+    .feature-item-pill {
+      display: flex;
+      align-items: flex-start;
+      gap: 16px;
+      background: rgba(255, 255, 255, 0.65);
+      backdrop-filter: blur(8px);
+      padding: 14px 18px;
+      border-radius: var(--radius-md);
+      margin-top: 14px;
+      width: 100%;
+    }
+
+    .feature-icon-wrap {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      background: var(--primary-light);
+      color: var(--primary);
       display: flex;
       align-items: center;
       justify-content: center;
-      min-height: 100vh;
-      padding: 24px;
+      font-size: 16px;
+      flex-shrink: 0;
     }
 
-    .login-container {
-      max-width: 440px;
-      width: 100%;
+    /* Right Form Side */
+    .split-right-panel {
+      flex: 1;
       background: #ffffff;
-      border-radius: var(--radius-lg);
-      box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.45);
-      padding: 40px 36px;
-      position: relative;
+      padding: 48px 60px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      max-width: 580px;
     }
 
-    .login-header {
-      text-align: center;
-      margin-bottom: 28px;
-    }
-
-    .login-logo {
-      width: 58px;
-      height: 58px;
+    .back-btn-pill {
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      border: 1px solid var(--border-color);
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      margin-bottom: 14px;
+      color: var(--text-main);
+      text-decoration: none;
+      margin-bottom: 24px;
+      transition: all 0.2s ease;
     }
 
-    .login-header h1 {
-      font-size: 22px;
+    .back-btn-pill:hover {
+      background: #f8fafc;
+      border-color: #cbd5e1;
+    }
+
+    .brand-header-inline {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 28px;
+    }
+
+    .brand-header-inline img {
+      width: 44px;
+      height: 44px;
+    }
+
+    .brand-header-inline h2 {
+      font-size: 20px;
       font-weight: 800;
       color: #111827;
-      letter-spacing: -0.3px;
+      line-height: 1.1;
     }
 
-    .login-header p {
-      font-size: 13px;
+    .brand-header-inline span {
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--primary);
+      letter-spacing: 1.4px;
+      text-transform: uppercase;
+      display: block;
+    }
+
+    .form-section-tag {
+      font-size: 11px;
+      font-weight: 800;
+      color: var(--primary);
+      letter-spacing: 1.2px;
+      text-transform: uppercase;
+      margin-bottom: 8px;
+    }
+
+    .form-heading {
+      font-size: 26px;
+      font-weight: 800;
+      color: #111827;
+      letter-spacing: -0.5px;
+      margin-bottom: 6px;
+    }
+
+    .form-subtext {
+      font-size: 14px;
       color: var(--text-muted);
-      margin-top: 4px;
+      margin-bottom: 28px;
     }
 
-    .password-wrapper {
+    .input-field-wrap {
       position: relative;
+      display: flex;
+      align-items: center;
     }
 
-    .password-toggle-btn {
+    .input-icon-left {
+      position: absolute;
+      left: 14px;
+      color: #9ca3af;
+      font-size: 15px;
+    }
+
+    .input-field-wrap input {
+      width: 100%;
+      padding: 13px 16px 13px 42px;
+      border-radius: var(--radius-sm);
+      border: 1px solid #d1d5db;
+      font-family: inherit;
+      font-size: 14px;
+      color: #111827;
+      background: #fafcfb;
+      transition: all 0.2s ease;
+    }
+
+    .input-field-wrap input:focus {
+      outline: none;
+      border-color: var(--primary);
+      background: #ffffff;
+      box-shadow: 0 0 0 4px rgba(24, 78, 56, 0.08);
+    }
+
+    .password-eye-toggle {
       position: absolute;
       right: 14px;
-      top: 50%;
-      transform: translateY(-50%);
       background: none;
       border: none;
       color: #9ca3af;
@@ -80,8 +210,31 @@
       padding: 4px;
     }
 
-    .password-toggle-btn:hover {
+    .password-eye-toggle:hover {
       color: #4b5563;
+    }
+
+    .btn-dark-green {
+      width: 100%;
+      padding: 14px;
+      border-radius: var(--radius-sm);
+      background: var(--primary);
+      color: #ffffff;
+      font-size: 14.5px;
+      font-weight: 700;
+      border: none;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      transition: all 0.2s ease;
+      margin-top: 8px;
+    }
+
+    .btn-dark-green:hover {
+      background: var(--primary-hover);
+      transform: translateY(-1px);
     }
 
     .demo-credentials-box {
@@ -109,106 +262,161 @@
       float: right;
     }
 
-    .login-submit-btn {
-      width: 100%;
-      padding: 13px;
-      font-size: 14.5px;
-      font-weight: 700;
-      border-radius: var(--radius-sm);
-      background: var(--primary);
-      color: #ffffff;
-      border: none;
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 10px;
-      transition: background 0.2s ease, transform 0.1s ease;
-      margin-top: 14px;
-    }
-
-    .login-submit-btn:hover {
-      background: var(--primary-hover);
-    }
-
-    .login-submit-btn:active {
-      transform: scale(0.99);
-    }
-
     .login-footer {
       text-align: center;
       margin-top: 24px;
       font-size: 12px;
       color: #94a3af;
     }
+
+    @media (max-width: 960px) {
+      .split-left-panel {
+        display: none;
+      }
+      .split-right-panel {
+        max-width: 100%;
+        padding: 36px 24px;
+      }
+    }
   </style>
 </head>
-<body class="login-page">
+<body class="auth-split-body">
 
-  <div class="login-container">
-    <div class="login-header">
-      <div class="login-logo">
-        <img src="assets/civic_logo.svg" alt="Civic Intelligence" style="width: 54px; height: 54px;">
+  <div class="split-container">
+
+    <!-- Left Hero Illustration Side (Matching Citizen Page) -->
+    <div class="split-left-panel">
+      <div style="max-width: 480px; margin: 0 auto; width: 100%;">
+
+        <div class="hero-art-box">
+          <img src="assets/hero_illustration.svg" alt="Civic Intelligence Administration">
+        </div>
+
+        <div style="margin-top: 32px;">
+          <div style="font-size: 11px; font-weight: 800; color: var(--primary); letter-spacing: 1.5px; text-transform: uppercase;">
+            Civic Intelligence
+          </div>
+          <h2 style="font-size: 26px; font-weight: 800; color: #111827; letter-spacing: -0.5px; margin-top: 6px;">
+            Keep your campus running smoothly.
+          </h2>
+          <p style="font-size: 13.5px; color: #596761; margin-top: 6px; line-height: 1.5;">
+            Review citizen grievances, inspect geo-tagged evidence on interactive maps, and coordinate timely resolutions.
+          </p>
+        </div>
+
+        <div style="margin-top: 18px;">
+          <div class="feature-item-pill">
+            <div class="feature-icon-wrap"><i class="fa-solid fa-chart-pie"></i></div>
+            <div>
+              <div style="font-size: 13px; font-weight: 700; color: #111827;">Live overview &amp; analytics</div>
+              <div style="font-size: 11.5px; color: #64748b;">Monitor submitted, in-progress, and resolved complaints in real time.</div>
+            </div>
+          </div>
+
+          <div class="feature-item-pill">
+            <div class="feature-icon-wrap"><i class="fa-solid fa-map-location-dot"></i></div>
+            <div>
+              <div style="font-size: 13px; font-weight: 700; color: #111827;">Inspect photos &amp; map pins</div>
+              <div style="font-size: 11.5px; color: #64748b;">Verify uploaded evidence and locate exact spots across Tezpur University.</div>
+            </div>
+          </div>
+
+          <div class="feature-item-pill">
+            <div class="feature-icon-wrap"><i class="fa-solid fa-clipboard-check"></i></div>
+            <div>
+              <div style="font-size: 13px; font-weight: 700; color: #111827;">Audit-ready status updates</div>
+              <div style="font-size: 11.5px; color: #64748b;">Log remarks and notify citizens at every milestone.</div>
+            </div>
+          </div>
+        </div>
+
       </div>
-      <h1>Administrator Console</h1>
-      <p>Civic Intelligence &bull; Tezpur University</p>
     </div>
 
-    <!-- Alert Box -->
-    <div id="login-alert" style="display: none; padding: 12px 14px; border-radius: 8px; font-size: 13px; margin-bottom: 20px;"></div>
+    <!-- Right Form Side -->
+    <div class="split-right-panel">
 
-    <form id="adminLoginForm">
-      <div class="form-group">
-        <label for="adminEmail"><i class="fa-regular fa-envelope"></i> Administrator Email</label>
-        <input 
-          type="email" 
-          id="adminEmail" 
-          class="form-control" 
-          placeholder="admin@tezu.ac.in" 
-          required 
-          autocomplete="email"
-        >
+      <div style="display: flex; justify-content: space-between; align-items: center;">
+        <a href="citizen-login.html" class="back-btn-pill" title="Citizen Portal">
+          <i class="fa-solid fa-chevron-left"></i>
+        </a>
+        <a href="citizen-login.html" style="font-size: 12px; font-weight: 700; color: var(--primary); text-decoration: none;">
+          Citizen Portal <i class="fa-solid fa-arrow-right"></i>
+        </a>
       </div>
 
-      <div class="form-group">
-        <label for="adminPassword"><i class="fa-solid fa-lock"></i> Password</label>
-        <div class="password-wrapper">
-          <input 
-            type="password" 
-            id="adminPassword" 
-            class="form-control" 
-            placeholder="Enter your admin password" 
-            required
-            autocomplete="current-password"
-          >
-          <button type="button" class="password-toggle-btn" id="togglePasswordBtn" title="Toggle password visibility">
-            <i class="fa-regular fa-eye" id="togglePasswordIcon"></i>
-          </button>
+      <div class="brand-header-inline">
+        <img src="assets/civic_logo.svg" alt="Civic Intelligence">
+        <div>
+          <h2>Civic</h2>
+          <span>Intelligence</span>
         </div>
       </div>
 
-      <button type="submit" class="login-submit-btn" id="loginSubmitBtn">
-        <span>Sign In to Console</span>
-        <i class="fa-solid fa-arrow-right"></i>
-      </button>
+      <!-- Alert Box -->
+      <div id="login-alert" style="display: none; padding: 12px 16px; border-radius: 8px; font-size: 13px; margin-bottom: 20px;"></div>
 
-      <!-- University Presentation Demo Helper -->
-      <div class="demo-credentials-box">
-        <button type="button" class="demo-btn-fill" id="fillDemoBtn">Auto Fill</button>
-        <div><strong>Default Admin:</strong> admin@tezu.ac.in</div>
-        <div style="margin-top: 2px;"><strong>Password:</strong> AdminPassword123</div>
-      </div>
-    </form>
+      <div class="form-section-tag">Administrator Access</div>
+      <h1 class="form-heading">Sign in</h1>
+      <p class="form-subtext">Civic Intelligence &bull; Tezpur University</p>
 
-    <div class="login-footer">
-      <div style="margin-bottom: 12px; padding: 10px; background: var(--primary-light); border-radius: 8px; border: 1px solid var(--primary-border);">
-        <span style="font-size: 12px; color: var(--primary); font-weight: 600;">Citizen or student filing a grievance?</span><br>
-        <a href="citizen-portal.html" style="font-size: 13px; font-weight: 700; color: var(--primary); text-decoration: none;">
-          <i class="fa-solid fa-users"></i> Open Citizen Grievance Portal &rarr;
-        </a>
+      <form id="adminLoginForm">
+        <div class="form-group">
+          <label for="adminEmail">Email address</label>
+          <div class="input-field-wrap">
+            <i class="fa-regular fa-envelope input-icon-left"></i>
+            <input
+              type="email"
+              id="adminEmail"
+              placeholder="admin@tezu.ac.in"
+              required
+              autocomplete="email"
+            >
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="adminPassword">Password</label>
+          <div class="input-field-wrap">
+            <i class="fa-solid fa-lock input-icon-left"></i>
+            <input
+              type="password"
+              id="adminPassword"
+              placeholder="Enter your password"
+              required
+              autocomplete="current-password"
+            >
+            <button type="button" class="password-eye-toggle" id="togglePasswordBtn" title="Toggle password visibility">
+              <i class="fa-regular fa-eye" id="togglePasswordIcon"></i>
+            </button>
+          </div>
+        </div>
+
+        <button type="submit" class="btn-dark-green" id="loginSubmitBtn">
+          <span>Sign in</span>
+          <i class="fa-solid fa-arrow-right"></i>
+        </button>
+
+        <!-- University Presentation Demo Helper -->
+        <div class="demo-credentials-box">
+          <button type="button" class="demo-btn-fill" id="fillDemoBtn">Auto Fill</button>
+          <div><strong>Default Admin:</strong> admin@tezu.ac.in</div>
+          <div style="margin-top: 2px;"><strong>Password:</strong> AdminPassword123</div>
+        </div>
+      </form>
+
+      <div class="login-footer">
+        <div style="margin-bottom: 12px; padding: 10px; background: var(--primary-light); border-radius: 8px; border: 1px solid var(--primary-border);">
+          <span style="font-size: 12px; color: var(--primary); font-weight: 600;">Citizen or student filing a grievance?</span><br>
+          <a href="citizen-login.html" style="font-size: 13px; font-weight: 700; color: var(--primary); text-decoration: none;">
+            <i class="fa-solid fa-users"></i> Open Citizen Grievance Portal &rarr;
+          </a>
+        </div>
+        Tezpur University Minor Project &bull; MCA 2026
       </div>
-      Tezpur University Minor Project &bull; MCA 2026
+
     </div>
+
   </div>
 
   <div id="toast-container"></div>

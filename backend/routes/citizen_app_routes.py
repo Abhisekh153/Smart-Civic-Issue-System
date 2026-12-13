@@ -5,6 +5,7 @@ from werkzeug.utils import secure_filename
 from werkzeug.security import generate_password_hash, check_password_hash
 from backend.config import Config
 from backend.database import query_db, execute_db
+from backend.routes.mobile_auth_routes import generate_bearer_token
 
 citizen_app_bp = Blueprint('citizen_app_bp', __name__, url_prefix='/api/citizen')
 
@@ -34,10 +35,13 @@ def register_citizen():
         (name, email, phone, pass_hash)
     )
 
+    token = generate_bearer_token(user_id, email, 'citizen')
     return jsonify({
         'success': True,
         'message': 'Citizen account created successfully.',
+        'access_token': token,
         'user': {
+            'id': str(user_id),
             'user_id': user_id,
             'name': name,
             'email': email,
@@ -60,10 +64,13 @@ def login_citizen():
     if not user or not check_password_hash(user['password_hash'], password):
         return jsonify({'success': False, 'message': 'Invalid citizen credentials.'}), 401
 
+    token = generate_bearer_token(user['user_id'], user['email'], user['role'])
     return jsonify({
         'success': True,
         'message': 'Citizen login successful.',
+        'access_token': token,
         'user': {
+            'id': str(user['user_id']),
             'user_id': user['user_id'],
             'name': user['name'],
             'email': user['email'],
