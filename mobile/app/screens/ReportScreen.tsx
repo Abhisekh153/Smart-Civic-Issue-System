@@ -326,22 +326,10 @@ if (error) {
   );
 }
 
-if (!data?.success) {
-  throw new Error(
-    data?.error || "AI analysis failed. Please try again.",
-  );
-}
-
-
-      if (error) {
-        console.error("AI function error:", error);
+      if (!data?.success) {
         throw new Error(
-          "Could not connect to the AI analysis service. Please try again.",
+          data?.error || "AI analysis failed. Please try again.",
         );
-      }
-
-      if (data?.error) {
-        throw new Error(data.error);
       }
 
       if (!data?.analysis) {
@@ -442,14 +430,25 @@ if (!data?.success) {
         throw new Error("Please log in again before submitting.");
       }
 
+      // Upload photos first so a failed upload never leaves an orphaned report row.
+      const uploadFolder = `report-${Date.now()}`;
+      for (let index = 0; index < images.length; index++) {
+        const path = await uploadTemporaryImage(
+          images[index],
+          user.id,
+          uploadFolder,
+          index,
+        );
+        uploadedPaths.push(path);
+      }
+
       const { data: report, error: reportError } = await supabase
         .from("civic_reports")
         .insert({
           user_id: user.id,
           description:
             description.trim() || (images.length > 0 ? "Photo report" : null),
-          image_path: null,
-
+          image_path: uploadedPaths[0] ?? null,
           latitude: location?.coords.latitude ?? null,
           longitude: location?.coords.longitude ?? null,
           category,
@@ -463,65 +462,20 @@ if (!data?.success) {
 
       reportId = report.id;
 
-      const imageRows: {
-        report_id: string;
-        user_id: string;
-        image_path: string;
-        sort_order: number;
-      }[] = [];
-
-      for (let index = 0; index < images.length; index++) {
-        const image = images[index];
-        const response = await fetch(image.uri);
-
-        if (!response.ok) {
-          throw new Error(`Could not read photo ${index + 1}.`);
-        }
-
-        const blob = await response.blob();
-        const mimeType = image.mimeType || "image/jpeg";
-
-        const extension =
-          mimeType === "image/png"
-            ? "png"
-            : mimeType === "image/webp"
-              ? "webp"
-              : "jpg";
-
-        const path =
-          `${user.id}/${report.id}/${Date.now()}-${index}.${extension}`;
-
-        const { error: uploadError } = await supabase.storage
-          .from(BUCKET)
-          .upload(path, blob, {
-            contentType: mimeType,
-            upsert: false,
-          });
-
-        if (uploadError) throw uploadError;
-
-        uploadedPaths.push(path);
-
-        imageRows.push({
+      // Sort order 0 is inserted automatically by the server-side civic_start trigger.
+      if (uploadedPaths.length > 1) {
+        const extraImageRows = uploadedPaths.slice(1).map((path, idx) => ({
           report_id: report.id,
           user_id: user.id,
           image_path: path,
-          sort_order: index,
-        });
-      }
+          sort_order: idx + 1,
+        }));
 
-      if (imageRows.length > 0) {
         const { error: imageInsertError } = await supabase
           .from("civic_report_images")
-          .insert(imageRows);
+          .insert(extraImageRows);
 
         if (imageInsertError) throw imageInsertError;
-
-        // Best-effort legacy column sync (handled server-side by trigger when UPDATE is restricted).
-        await supabase
-          .from("civic_reports")
-          .update({ image_path: uploadedPaths[0] })
-          .eq("id", report.id);
       }
 
       Alert.alert(

@@ -203,7 +203,8 @@ def reports(admin=True,**filters):
     out=[]
     for r in data:
         p=users.get(r['user_id'],{})
-        cat=r['category'] or 'Other'
+        raw_cat=r['category'] or 'Other'
+        cat='Streetlights' if raw_cat=='Streetlight' else raw_cat
         out.append(dict(complaint_id=r['id'],user_id=r['user_id'],status=label(r['status']),
             address=clean(r['address']) or 'GPS location',category_name=clean(cat),category_icon='fa-tag',
             category_id=CATS.index(cat)+1 if cat in CATS else 7,created_at=r['created_at'],

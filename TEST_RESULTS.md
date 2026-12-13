@@ -25,8 +25,14 @@ Verified with mocked Supabase HTTP transport (`call` patched):
 
 ---
 
-## 2. Untested in This Environment (Requires Live Credentials / Node.js)
-- **Live Supabase SQL & RLS (`002_shared.sql` & `civic_setup/check.sql`):** Not executed automatically against production Supabase; must be reviewed and run manually in Supabase SQL Editor.
-- **Live Web-to-Supabase & Mobile-to-Supabase Flow:** Requires configuring real `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` in `.env` and `mobile/.env` and running `backend/shared_app.py` + Expo on a Node.js-equipped machine.
-- **Expo / TypeScript Check (`npx tsc --noEmit`):** Not run on this host because Node.js is not installed in this environment.
+## 2. TypeScript, Expo & Python Syntax Checks (Passed)
+- **Python Syntax Check (`.\venv\Scripts\python.exe -m py_compile backend\shared_app.py civic_setup\test_app.py`):** **PASSED** (exit code `0`).
+- **TypeScript Check (`npx.cmd tsc --noEmit` in `mobile/`):** **PASSED** (`TSC_EXIT:0`, zero errors after `npm.cmd ci`).
+- **Expo Dependency Check (`npx.cmd expo install --check` in `mobile/`):** **PASSED** (`Dependencies are up to date`, `EXPO_CHECK_EXIT:0`).
+
+---
+
+## 3. Untested in This Environment (Requires Live Supabase Credentials)
+- **Live Supabase SQL & RLS (`04_Final_Integration.sql` & `civic_setup/check.sql`):** Not executed automatically against production Supabase; must be reviewed and run manually in Supabase SQL Editor.
+- **Live Web-to-Supabase & Mobile-to-Supabase E2E Flow:** Requires setting `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` in `.env` (currently `.env` contains legacy MySQL variables) and running `backend/shared_app.py` + Expo with your live project.
 - **Supabase Edge Function (`analyze_report`):** Not deployed or invoked live; requires `supabase functions deploy analyze_report` and `GEMINI_API_KEY` secret.

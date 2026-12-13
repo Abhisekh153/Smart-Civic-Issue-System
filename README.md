@@ -41,7 +41,7 @@ Smart-Civic-Issue-System/
 
 ### 1. Prepare Supabase (Run Manually in Supabase SQL Editor)
 1. Ensure your base tables (`public.civic_reports`, `public.civic_report_images`) and private `civic-reports` storage bucket exist (from `mobile/supabase/migrations/001_civic_lens.sql`).
-2. Run **`mobile/supabase/migrations/002_shared.sql`** in the Supabase SQL Editor to add `civic_admins`, `civic_events`, RLS policies, and RPCs (`civic_people`, `civic_change`).
+2. Run **`mobile/supabase/migrations/04_Final_Integration.sql`** in the Supabase SQL Editor to add `civic_admins`, `civic_events`, RLS policies, triggers (`civic_start`, `civic_cover_image_sync`), and RPCs (`civic_people`, `civic_change`).
 3. Create your confirmed test citizen and administrator accounts in **Supabase Authentication → Users**, then grant admin role to your administrator UUID:
    ```sql
    insert into public.civic_admins(user_id)
