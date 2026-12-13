@@ -114,23 +114,40 @@ Deno.serve(async (req: Request) => {
   try {
 
     const supabaseUrl =
-      Deno.env.get("EXPO_PUBLIC_SUPABASE_URL") ||
-      Deno.env.get("SUPABASE_URL");
+      Deno.env.get("SUPABASE_URL") ||
+      Deno.env.get("EXPO_PUBLIC_SUPABASE_URL");
+
+    const publishableKeysRaw = Deno.env.get("SUPABASE_PUBLISHABLE_KEYS");
+    const secretKeysRaw = Deno.env.get("SUPABASE_SECRET_KEYS");
+
+    const publishableKeys = publishableKeysRaw
+      ? JSON.parse(publishableKeysRaw)
+      : {};
+
+    const secretKeys = secretKeysRaw
+      ? JSON.parse(secretKeysRaw)
+      : {};
+
     const publishableKey =
-      Deno.env.get("EXPO_PUBLIC_SUPABASE_KEY") ||
-      Deno.env.get("SUPABASE_ANON_KEY");
+      publishableKeys["default"] ||
+      Deno.env.get("SUPABASE_ANON_KEY") ||
+      Deno.env.get("EXPO_PUBLIC_SUPABASE_KEY");
 
-    const serviceRoleKey = Deno.env.get(
-      "SUPABASE_SERVICE_ROLE_KEY"
-    );
+    const serviceRoleKey =
+      secretKeys["default"] ||
+      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
 
-    const geminiApiKey = Deno.env.get("GEMINI_API_KEY");
+const geminiApiKey = Deno.env.get("GEMINI_API_KEY");
 
-    if (!supabaseUrl || !publishableKey || !serviceRoleKey) {
-      throw new Error(
-        "Supabase server configuration is incomplete."
-      );
-    }
+if (!supabaseUrl || !publishableKey || !serviceRoleKey) {
+  console.error("Missing Supabase configuration:", {
+    url: !!supabaseUrl,
+    publishableKey: !!publishableKey,
+    serviceRoleKey: !!serviceRoleKey,
+  });
+
+  throw new Error("Supabase server configuration is incomplete.");
+}
 
     if (!geminiApiKey) {
       throw new Error(
@@ -493,16 +510,24 @@ Return exactly this JSON structure:
       success: true,
       analysis,
     });
+
   } catch (error) {
     console.error("Analyze report error:", error);
+
+    const errorMessage =
+      error instanceof Error
+        ? error.message
+        : String(error);
+
+    console.error("DETAILED ERROR:", {
+      message: errorMessage,
+      stack: error instanceof Error ? error.stack : null,
+    });
 
     return jsonResponse(
       {
         success: false,
-        error:
-          error instanceof Error
-            ? error.message
-            : "An unexpected analysis error occurred.",
+        error: errorMessage,
       },
       500
     );
