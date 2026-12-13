@@ -1,121 +1,398 @@
 
-import React from "react";
-import { View, Text, StyleSheet, ScrollView, Pressable } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
-import { COLORS as C } from "../../constants/theme";
+import React, { useCallback, useEffect, useState } from "react";
+import {
+  ActivityIndicator,
+  FlatList,
+  Image,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
+import { supabase } from "../config/supabase";
+import { COLORS } from "../../constants/theme";
 
-const reports = [
-  {
-    id: "CIV-2026-001",
-    title: "Large pothole near market road",
-    date: "Today, 9:24 AM",
-    status: "Under review",
-    color: "#A36B12",
-    bg: "#FFF2D8",
-    icon: "warning-outline",
-  },
-  {
-    id: "CIV-2026-002",
-    title: "Garbage accumulation near bus stop",
-    date: "Yesterday, 4:10 PM",
-    status: "Resolved",
-    color: C.success,
-    bg: "#E5F4EC",
-    icon: "trash-outline",
-  },
-  {
-    id: "CIV-2026-003",
-    title: "Blocked drainage near residential lane",
-    date: "29 Oct 2026",
-    status: "In progress",
-    color: "#2871A8",
-    bg: "#E8F2FA",
-    icon: "water-outline",
-  },
-];
+const BUCKET = "civic-reports";
+
+type ReportImage = {
+  id: string;
+  image_path: string;
+  sort_order: number;
+  imageUrl: string | null;
+};
+
+type Report = {
+  id: string;
+  description: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  category: string | null;
+  severity: string | null;
+  status: string;
+  created_at: string;
+  images: ReportImage[];
+};
+
+const statusLabel = (status: string) => {
+  switch (status) {
+    case "under_review": return "Under review";
+    case "in_progress": return "In progress";
+    case "resolved": return "Resolved";
+    case "rejected": return "Rejected";
+    default: return "Submitted";
+  }
+};
+
+const statusColor = (status: string) => {
+  switch (status) {
+    case "resolved": return COLORS.success;
+    case "rejected": return COLORS.danger;
+    case "in_progress":
+    case "under_review": return COLORS.warning;
+    default: return COLORS.primary;
+  }
+};
 
 export default function ReportsScreen() {
-  return (
-    <ScrollView style={s.page} contentContainerStyle={s.content}>
-      <Text style={s.eyebrow}>YOUR CONTRIBUTION</Text>
-      <Text style={s.heading}>My Reports</Text>
-      <Text style={s.subtitle}>
-        Follow the progress of issues you've reported.
-      </Text>
+  const [reports, setReports] = useState<Report[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [errorMessage, setErrorMessage] = useState("");
 
-      <View style={s.filters}>
-        <Text style={s.activeFilter}>All reports</Text>
-        <Text style={s.filter}>Active</Text>
-        <Text style={s.filter}>Resolved</Text>
+  const loadReports = useCallback(async () => {
+    try {
+      setErrorMessage("");
+
+      const {
+        data: { user },
+        error: userError,
+      } = await supabase.auth.getUser();
+
+      if (userError || !user) {
+        throw new Error("Please log in to view your reports.");
+      }
+
+      const { data, error } = await supabase
+        .from("civic_reports")
+        .select(`
+          id,
+          description,
+          latitude,
+          longitude,
+          category,
+          severity,
+          status,
+          created_at,
+          civic_report_images (
+            id,
+            image_path,
+            sort_order
+          )
+        `)
+        .eq("user_id", user.id)
+        .order("created_at", { ascending: false });
+
+      if (error) throw error;
+
+      const rows = data || [];
+
+      const result: Report[] = await Promise.all(
+        rows.map(async (report: any) => {
+          const imageRows = [
+            ...(report.civic_report_images || []),
+          ].sort(
+            (a: any, b: any) => a.sort_order - b.sort_order
+          );
+
+          const images: ReportImage[] = await Promise.all(
+            imageRows.map(async (image: any) => {
+              const { data: signed, error: signedError } =
+                await supabase.storage
+                  .from(BUCKET)
+                  .createSignedUrl(image.image_path, 3600);
+
+              return {
+                id: image.id,
+                image_path: image.image_path,
+                sort_order: image.sort_order,
+                imageUrl: signedError ? null : signed.signedUrl,
+              };
+            })
+          );
+
+          return {
+            id: report.id,
+            description: report.description,
+            latitude: report.latitude,
+            longitude: report.longitude,
+            category: report.category,
+            severity: report.severity,
+            status: report.status,
+            created_at: report.created_at,
+            images,
+          };
+        })
+      );
+
+      setReports(result);
+    } catch (error) {
+      console.error("Loading reports failed:", error);
+      setErrorMessage(
+        error instanceof Error
+          ? error.message
+          : "Could not load your reports."
+      );
+    }
+  }, []);
+
+  useEffect(() => {
+    const initialise = async () => {
+      await loadReports();
+      setLoading(false);
+    };
+
+    void initialise();
+  }, [loadReports]);
+
+  const refresh = async () => {
+    setRefreshing(true);
+    await loadReports();
+    setRefreshing(false);
+  };
+
+  const renderReport = ({ item }: { item: Report }) => (
+    <View style={styles.card}>
+      <View style={styles.cardHeader}>
+        <Text style={styles.category}>
+          {item.category || "Other"}
+        </Text>
+        <Text
+          style={[
+            styles.status,
+            { color: statusColor(item.status) },
+          ]}
+        >
+          {statusLabel(item.status)}
+        </Text>
       </View>
 
-      {reports.map((report) => (
-        <Pressable key={report.id} style={s.card}>
-          <View style={s.thumb}>
-            <Ionicons name={report.icon as any} size={25} color={C.primary} />
+      {item.images.length > 0 && (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={styles.imageScroll}
+        >
+          {item.images.map((image) =>
+            image.imageUrl ? (
+              <Image
+                key={image.id}
+                source={{ uri: image.imageUrl }}
+                style={styles.reportImage}
+                resizeMode="cover"
+              />
+            ) : null
+          )}
+        </ScrollView>
+      )}
+
+      <Text style={styles.photoCount}>
+        {item.images.length} attached photo(s)
+      </Text>
+
+      <Text style={styles.description}>
+        {item.description || "No description provided."}
+      </Text>
+
+      <Text style={styles.metadata}>
+        Severity: {item.severity || "Not specified"}
+      </Text>
+
+      {item.latitude !== null && item.longitude !== null ? (
+        <Text style={styles.metadata}>
+          Location: {item.latitude.toFixed(5)},{" "}
+          {item.longitude.toFixed(5)}
+        </Text>
+      ) : (
+        <Text style={styles.metadata}>
+          Location not attached
+        </Text>
+      )}
+
+      <Text style={styles.date}>
+        {new Date(item.created_at).toLocaleString()}
+      </Text>
+
+      <Text style={styles.reportId}>
+        Report ID: {item.id}
+      </Text>
+    </View>
+  );
+
+  if (loading) {
+    return (
+      <View style={styles.center}>
+        <ActivityIndicator size="large" color={COLORS.primary} />
+        <Text style={styles.loadingText}>
+          Loading your reports...
+        </Text>
+      </View>
+    );
+  }
+
+  return (
+    <View style={styles.screen}>
+      <View style={styles.headingContainer}>
+        <Text style={styles.heading}>My Reports</Text>
+        <Text style={styles.subtitle}>
+          View the civic issues you have submitted.
+        </Text>
+      </View>
+
+      {errorMessage ? (
+        <Text style={styles.errorText}>{errorMessage}</Text>
+      ) : null}
+
+      <FlatList
+        data={reports}
+        keyExtractor={(item) => item.id}
+        renderItem={renderReport}
+        contentContainerStyle={styles.listContent}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={refresh}
+            tintColor={COLORS.primary}
+          />
+        }
+        ListEmptyComponent={
+          <View style={styles.emptyContainer}>
+            <Text style={styles.emptyTitle}>
+              No reports yet
+            </Text>
+            <Text style={styles.emptyText}>
+              Your submitted civic issues will appear here.
+            </Text>
           </View>
-
-          <View style={{ flex: 1 }}>
-            <Text style={s.title}>{report.title}</Text>
-            <Text style={s.id}>{report.id}</Text>
-            <Text style={s.date}>{report.date}</Text>
-
-            <View style={[s.status, { backgroundColor: report.bg }]}>
-              <Text style={{ color: report.color, fontSize: 10, fontWeight: "900" }}>
-                {report.status}
-              </Text>
-            </View>
-          </View>
-
-          <Ionicons name="chevron-forward" size={19} color={C.text} />
-        </Pressable>
-      ))}
-    </ScrollView>
+        }
+      />
+    </View>
   );
 }
 
-const s = StyleSheet.create({
-  page: { flex: 1, backgroundColor: C.background },
-  content: { padding: 20, paddingTop: 58, paddingBottom: 30 },
-  eyebrow: {
-    fontSize: 10, color: C.primary,
-    fontWeight: "900", letterSpacing: 1.6,
+const styles = StyleSheet.create({
+  screen: {
+    flex: 1,
+    backgroundColor: COLORS.background,
   },
-  heading: { fontSize: 29, color: C.text, marginTop: 8 },
+  headingContainer: {
+    paddingHorizontal: 20,
+    paddingTop: 20,
+    paddingBottom: 12,
+  },
+  heading: {
+    fontSize: 26,
+    fontWeight: "700",
+    color: COLORS.text,
+  },
   subtitle: {
-    fontSize: 13, color: C.muted,
-    marginTop: 7, marginBottom: 22,
+    marginTop: 6,
+    color: COLORS.muted,
   },
-  filters: { flexDirection: "row", gap: 10, marginBottom: 18 },
-  activeFilter: {
-    backgroundColor: C.primary, color: C.white,
-    paddingHorizontal: 15, paddingVertical: 10,
-    borderRadius: 20, overflow: "hidden",
-    fontSize: 11, fontWeight: "900",
-  },
-  filter: {
-    backgroundColor: C.white, color: C.muted,
-    paddingHorizontal: 15, paddingVertical: 10,
-    borderRadius: 20, overflow: "hidden",
-    fontSize: 11, fontWeight: "700",
-    borderWidth: 1, borderColor: C.border,
+  listContent: {
+    paddingHorizontal: 16,
+    paddingBottom: 30,
+    flexGrow: 1,
   },
   card: {
-    backgroundColor: C.white, borderWidth: 1,
-    borderColor: C.border, borderRadius: 20,
-    padding: 13, marginBottom: 12,
-    flexDirection: "row", alignItems: "center", gap: 12,
+    backgroundColor: COLORS.surface,
+    borderRadius: 14,
+    padding: 15,
+    marginBottom: 14,
+    borderWidth: 1,
+    borderColor: COLORS.border,
   },
-  thumb: {
-    width: 58, height: 62, borderRadius: 14,
-    backgroundColor: C.primaryLight,
-    alignItems: "center", justifyContent: "center",
+  cardHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 12,
   },
-  title: { fontSize: 12, fontWeight: "900", color: C.text, lineHeight: 18 },
-  id: { fontSize: 10, color: C.primary, marginTop: 5 },
-  date: { fontSize: 10, color: C.muted, marginTop: 4 },
+  category: {
+    color: COLORS.text,
+    fontSize: 16,
+    fontWeight: "700",
+    flex: 1,
+  },
   status: {
-    alignSelf: "flex-start", paddingHorizontal: 10,
-    paddingVertical: 6, borderRadius: 20, marginTop: 8,
+    fontSize: 13,
+    fontWeight: "700",
+    marginLeft: 8,
+  },
+  imageScroll: {
+    marginBottom: 8,
+  },
+  reportImage: {
+    width: 190,
+    height: 150,
+    borderRadius: 10,
+    marginRight: 10,
+    backgroundColor: COLORS.border,
+  },
+  photoCount: {
+    color: COLORS.muted,
+    fontSize: 11,
+    marginBottom: 10,
+  },
+  description: {
+    color: COLORS.text,
+    fontSize: 14,
+    lineHeight: 21,
+  },
+  metadata: {
+    color: COLORS.muted,
+    fontSize: 12,
+    marginTop: 8,
+  },
+  date: {
+    color: COLORS.muted,
+    fontSize: 12,
+    marginTop: 12,
+  },
+  reportId: {
+    color: COLORS.muted,
+    fontSize: 10,
+    marginTop: 5,
+  },
+  center: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+    backgroundColor: COLORS.background,
+  },
+  loadingText: {
+    marginTop: 12,
+    color: COLORS.muted,
+  },
+  errorText: {
+    color: COLORS.danger,
+    paddingHorizontal: 20,
+  },
+  emptyContainer: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+    padding: 30,
+  },
+  emptyTitle: {
+    fontSize: 18,
+    fontWeight: "700",
+    color: COLORS.text,
+  },
+  emptyText: {
+    textAlign: "center",
+    marginTop: 8,
+    color: COLORS.muted,
+    lineHeight: 20,
   },
 });
