@@ -13,6 +13,7 @@ import {
 } from "react-native";
 import * as ImagePicker from "expo-image-picker";
 import * as Location from "expo-location";
+import * as FileSystem from "expo-file-system/legacy";
 import { supabase } from "../config/supabase";
 import { COLORS } from "../../constants/theme";
 
@@ -183,41 +184,83 @@ export default function ReportScreen() {
   };
 
   // Uploads an image temporarily so the Edge Function can access it.
-  const uploadTemporaryImage = async (
-    image: ImagePicker.ImagePickerAsset,
-    userId: string,
-    folder: string,
-    index: number,
-  ): Promise<string> => {
-    const response = await fetch(image.uri);
 
-    if (!response.ok) {
-      throw new Error(`Could not read photo ${index + 1}.`);
+const uploadTemporaryImage = async (
+  image: ImagePicker.ImagePickerAsset,
+  userId: string,
+  folder: string,
+  index: number,
+): Promise<string> => {
+  try {
+    console.log(`Reading photo ${index + 1}:`, image.uri);
+
+    // Read the selected image as Base64.
+    const base64 = await FileSystem.readAsStringAsync(image.uri, {
+      encoding: FileSystem.EncodingType.Base64,
+    });
+
+    if (!base64) {
+      throw new Error("Selected image is empty.");
     }
 
-    const blob = await response.blob();
-    const mimeType = image.mimeType || "image/jpeg";
+    // Convert Base64 into binary bytes.
+    const binary = atob(base64);
+    const bytes = new Uint8Array(binary.length);
 
-    const extension =
-      mimeType === "image/png"
-        ? "png"
-        : mimeType === "image/webp"
-          ? "webp"
-          : "jpg";
+    for (let i = 0; i < binary.length; i++) {
+      bytes[i] = binary.charCodeAt(i);
+    }
 
-    const path = `${userId}/${folder}/${Date.now()}-${index}.${extension}`;
+    // Create a clean ArrayBuffer.
+    const arrayBuffer = new ArrayBuffer(bytes.length);
+    new Uint8Array(arrayBuffer).set(bytes);
 
+    // Determine image format.
+    const mimeType = (
+      image.mimeType || "image/jpeg"
+    ).split(";")[0].toLowerCase();
+
+    let extension = "jpg";
+
+    if (mimeType === "image/png") {
+      extension = "png";
+    } else if (mimeType === "image/webp") {
+      extension = "webp";
+    } else if (mimeType !== "image/jpeg") {
+      throw new Error(`Unsupported image format: ${mimeType}`);
+    }
+
+    // Generate storage path.
+    const path =
+      `${userId}/${folder}/${Date.now()}-${index}.${extension}`;
+
+    // Upload directly using ArrayBuffer (no Blob).
     const { error } = await supabase.storage
       .from(BUCKET)
-      .upload(path, blob, {
+      .upload(path, arrayBuffer, {
         contentType: mimeType,
         upsert: false,
       });
 
-    if (error) throw error;
+    if (error) {
+      throw new Error(`Storage upload failed: ${error.message}`);
+    }
+
+    console.log(`Photo ${index + 1} uploaded successfully:`, path);
 
     return path;
-  };
+  } catch (error) {
+    console.error(`Photo ${index + 1} error:`, error);
+
+    throw new Error(
+      `Could not upload/read photo ${index + 1}: ${
+        error instanceof Error ? error.message : "Unknown error"
+      }`,
+    );
+  }
+};
+
+
 
   // Sends the description and every selected image to Gemini.
   const analyseReport = async () => {
@@ -257,15 +300,38 @@ export default function ReportScreen() {
         temporaryPaths.push(path);
       }
 
-      const { data, error } = await supabase.functions.invoke(
-        "analyze_report",
-        {
-          body: {
-            description: description.trim(),
-            imagePaths: temporaryPaths,
-          },
-        },
-      );
+      
+const { data, error } = await supabase.functions.invoke(
+  "analyze_report",
+  {
+    body: {
+      description: description.trim(),
+      imagePaths: temporaryPaths,
+    },
+  },
+);
+
+console.log("AI ANALYSIS RESPONSE:", data);
+console.log("AI ANALYSIS ERROR:", error);
+
+if (error) {
+  console.error("AI FUNCTION ERROR DETAILS:", {
+    message: error.message,
+    name: error.name,
+    context: error.context,
+  });
+
+  throw new Error(
+    error.message || "Could not connect to the AI analysis service.",
+  );
+}
+
+if (!data?.success) {
+  throw new Error(
+    data?.error || "AI analysis failed. Please try again.",
+  );
+}
+
 
       if (error) {
         console.error("AI function error:", error);
