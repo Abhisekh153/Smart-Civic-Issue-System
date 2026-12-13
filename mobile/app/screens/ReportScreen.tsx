@@ -1,440 +1,712 @@
 
 import React, { useState } from "react";
 import {
-  View, Text, StyleSheet, ScrollView, Pressable,
-  TextInput, Image, Alert, ActivityIndicator,
+  ActivityIndicator,
+  Alert,
+  Image,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
 } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
 import * as Location from "expo-location";
-import { COLORS as C } from "../../constants/theme";
+import { supabase } from "../config/supabase";
+import { COLORS } from "../../constants/theme";
+
+const BUCKET = "civic-reports";
+const MAX_IMAGES = 5;
+
+const CATEGORIES = [
+  "Road damage",
+  "Garbage",
+  "Water supply",
+  "Streetlight",
+  "Drainage",
+  "Public safety",
+  "Other",
+];
+
+const SEVERITIES = ["low", "medium", "high", "critical"] as const;
+type Severity = (typeof SEVERITIES)[number];
 
 export default function ReportScreen() {
-  const [step, setStep] = useState(1);
-  const [photo, setPhoto] = useState<string | null>(null);
   const [description, setDescription] = useState("");
-  const [coordinates, setCoordinates] = useState<any>(null);
+  const [category, setCategory] = useState("Other");
+  const [severity, setSeverity] = useState<Severity>("medium");
+  const [images, setImages] =
+    useState<ImagePicker.ImagePickerAsset[]>([]);
+  const [location, setLocation] =
+    useState<Location.LocationObject | null>(null);
   const [loading, setLoading] = useState(false);
+  const [locationLoading, setLocationLoading] = useState(false);
 
-  async function choosePhoto(camera: boolean) {
-    const permission = camera
-      ? await ImagePicker.requestCameraPermissionsAsync()
-      : await ImagePicker.requestMediaLibraryPermissionsAsync();
+  const addImages = (newImages: ImagePicker.ImagePickerAsset[]) => {
+    setImages((current) => {
+      const remaining = MAX_IMAGES - current.length;
 
-    if (!permission.granted) {
-      Alert.alert("Permission required", "Please allow access to continue.");
-      return;
-    }
+      if (remaining <= 0) {
+        Alert.alert(
+          "Photo limit reached",
+          `You can attach up to ${MAX_IMAGES} photos.`
+        );
+        return current;
+      }
 
-    const result = camera
-      ? await ImagePicker.launchCameraAsync({ quality: 0.8 })
-      : await ImagePicker.launchImageLibraryAsync({
-          mediaTypes: ["images"],
-          quality: 0.8,
-        });
+      const uniqueImages = newImages.filter(
+        (candidate) =>
+          !current.some((existing) => existing.uri === candidate.uri)
+      );
 
-    if (!result.canceled) {
-      setPhoto(result.assets[0].uri);
-    }
-  }
+      const accepted = uniqueImages.slice(0, remaining);
 
-  async function getLocation() {
-    setLoading(true);
+      if (accepted.length < uniqueImages.length) {
+        Alert.alert(
+          "Photo limit",
+          `Only ${remaining} more photo(s) can be added.`
+        );
+      }
+
+      return [...current, ...accepted];
+    });
+  };
+
+  const chooseImages = async () => {
     try {
-      const permission = await Location.requestForegroundPermissionsAsync();
+      const permission =
+        await ImagePicker.requestMediaLibraryPermissionsAsync();
 
       if (!permission.granted) {
-        Alert.alert("Location permission", "Please allow location access.");
+        Alert.alert(
+          "Permission required",
+          "Please allow photo library access to attach evidence."
+        );
         return;
       }
 
-      const position = await Location.getCurrentPositionAsync({
-        accuracy: Location.Accuracy.Balanced,
+      const remaining = MAX_IMAGES - images.length;
+
+      if (remaining <= 0) {
+        Alert.alert(
+          "Photo limit reached",
+          `You can attach up to ${MAX_IMAGES} photos.`
+        );
+        return;
+      }
+
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ["images"],
+        allowsMultipleSelection: true,
+        selectionLimit: remaining,
+        quality: 0.8,
       });
 
-      setCoordinates({
-        latitude: position.coords.latitude,
-        longitude: position.coords.longitude,
+      if (!result.canceled) {
+        addImages(result.assets);
+      }
+    } catch (error) {
+      console.error("Gallery error:", error);
+      Alert.alert("Error", "Could not open your photo gallery.");
+    }
+  };
+
+  const takePhoto = async () => {
+    try {
+      if (images.length >= MAX_IMAGES) {
+        Alert.alert(
+          "Photo limit reached",
+          `You can attach up to ${MAX_IMAGES} photos.`
+        );
+        return;
+      }
+
+      const permission =
+        await ImagePicker.requestCameraPermissionsAsync();
+
+      if (!permission.granted) {
+        Alert.alert(
+          "Permission required",
+          "Please allow camera access to capture evidence."
+        );
+        return;
+      }
+
+      const result = await ImagePicker.launchCameraAsync({
+        allowsEditing: true,
+        quality: 0.8,
       });
-    } catch {
-      Alert.alert("Location unavailable", "Could not retrieve your location.");
+
+      if (!result.canceled && result.assets.length > 0) {
+        addImages(result.assets);
+      }
+    } catch (error) {
+      console.error("Camera error:", error);
+      Alert.alert("Error", "Could not open the camera.");
+    }
+  };
+
+  const removeImage = (uri: string) => {
+    setImages((current) =>
+      current.filter((item) => item.uri !== uri)
+    );
+  };
+
+  const captureLocation = async () => {
+    try {
+      setLocationLoading(true);
+
+      const permission =
+        await Location.requestForegroundPermissionsAsync();
+
+      if (!permission.granted) {
+        Alert.alert(
+          "Location permission required",
+          "Allow location access to attach the issue's location."
+        );
+        return;
+      }
+
+      const current =
+        await Location.getCurrentPositionAsync({
+          accuracy: Location.Accuracy.High,
+        });
+
+      setLocation(current);
+    } catch (error) {
+      console.error("Location error:", error);
+      Alert.alert(
+        "Location unavailable",
+        "Could not retrieve your current location. Please try again."
+      );
+    } finally {
+      setLocationLoading(false);
+    }
+  };
+
+  const resetForm = () => {
+    setDescription("");
+    setCategory("Other");
+    setSeverity("medium");
+    setImages([]);
+    setLocation(null);
+  };
+
+  const submitReport = async () => {
+    if (!description.trim() && images.length === 0) {
+      Alert.alert(
+        "Report details required",
+        "Please enter a description or attach at least one image."
+      );
+      return;
+    }
+
+    if (description.trim().length > 2000) {
+      Alert.alert(
+        "Description too long",
+        "Please keep the description under 2000 characters."
+      );
+      return;
+    }
+
+    setLoading(true);
+
+    const uploadedPaths: string[] = [];
+    let reportId: string | null = null;
+
+    try {
+      const {
+        data: { user },
+        error: userError,
+      } = await supabase.auth.getUser();
+
+      if (userError || !user) {
+        throw new Error("Please log in again before submitting.");
+      }
+
+      // Create the report first so every image can reference its report ID.
+      const { data: report, error: reportError } = await supabase
+        .from("civic_reports")
+        .insert({
+          user_id: user.id,
+          description: description.trim() || null,
+          image_path: null,
+          latitude: location?.coords.latitude ?? null,
+          longitude: location?.coords.longitude ?? null,
+          category,
+          severity,
+          status: "submitted",
+        })
+        .select("id")
+        .single();
+
+      if (reportError) throw reportError;
+
+      reportId = report.id;
+
+      // Upload every selected image into this report's folder.
+      const imageRows: {
+        report_id: string;
+        user_id: string;
+        image_path: string;
+        sort_order: number;
+      }[] = [];
+
+      for (let index = 0; index < images.length; index++) {
+        const image = images[index];
+
+        const response = await fetch(image.uri);
+
+        if (!response.ok) {
+          throw new Error(
+            `Could not read photo ${index + 1}.`
+          );
+        }
+
+        const imageBlob = await response.blob();
+
+        const mimeType = image.mimeType || "image/jpeg";
+        const extension =
+          mimeType === "image/png"
+            ? "png"
+            : mimeType === "image/webp"
+              ? "webp"
+              : "jpg";
+
+        const path =
+          `${user.id}/${report.id}/${Date.now()}-${index}.${extension}`;
+
+        const { error: uploadError } = await supabase.storage
+          .from(BUCKET)
+          .upload(path, imageBlob, {
+            contentType: mimeType,
+            upsert: false,
+          });
+
+        if (uploadError) throw uploadError;
+
+        uploadedPaths.push(path);
+
+        imageRows.push({
+          report_id: report.id,
+          user_id: user.id,
+          image_path: path,
+          sort_order: index,
+        });
+      }
+
+      // Link all uploaded images to the report.
+      if (imageRows.length > 0) {
+        const { error: imageInsertError } = await supabase
+          .from("civic_report_images")
+          .insert(imageRows);
+
+        if (imageInsertError) throw imageInsertError;
+      }
+
+      Alert.alert(
+        "Report submitted",
+        `Your report and ${images.length} photo(s) have been submitted successfully.`,
+        [{ text: "OK", onPress: resetForm }]
+      );
+    } catch (error) {
+      console.error("Report submission error:", error);
+
+      // Clean up uploaded files and the incomplete report.
+      if (uploadedPaths.length > 0) {
+        const { error: cleanupError } = await supabase.storage
+          .from(BUCKET)
+          .remove(uploadedPaths);
+
+        if (cleanupError) {
+          console.warn("Image cleanup failed:", cleanupError);
+        }
+      }
+
+      if (reportId) {
+        const { error: reportCleanupError } = await supabase
+          .from("civic_reports")
+          .delete()
+          .eq("id", reportId);
+
+        if (reportCleanupError) {
+          console.warn(
+            "Incomplete report cleanup failed:",
+            reportCleanupError
+          );
+        }
+      }
+
+      const message =
+        error instanceof Error
+          ? error.message
+          : "Something went wrong while submitting your report.";
+
+      Alert.alert("Submission failed", message);
     } finally {
       setLoading(false);
     }
-  }
-
-  function nextStep() {
-    if (step === 1) {
-      if (!photo && !description.trim()) {
-        Alert.alert("Add evidence", "Upload a photograph or describe the issue.");
-        return;
-      }
-      setStep(2);
-      return;
-    }
-
-    if (step === 2) {
-      setStep(3);
-      return;
-    }
-
-    if (!coordinates) {
-      Alert.alert("Location required", "Please capture your location before submitting.");
-      return;
-    }
-
-    Alert.alert(
-      "Demo submission",
-      "Your report is ready. Backend submission will be implemented later."
-    );
-
-    setStep(1);
-    setPhoto(null);
-    setDescription("");
-    setCoordinates(null);
-  }
+  };
 
   return (
-    <View style={s.page}>
-      <View style={s.topbar}>
-        <Pressable
-          style={s.back}
-          onPress={() => {
-            if (step > 1) setStep(step - 1);
-            else Alert.alert("Report", "Use the Home tab to leave this screen.");
-          }}
+    <ScrollView
+      style={styles.screen}
+      contentContainerStyle={styles.container}
+      keyboardShouldPersistTaps="handled"
+    >
+      <Text style={styles.heading}>Report an Issue</Text>
+      <Text style={styles.subtitle}>
+        Show us the problem from different angles to help us
+        understand the damage.
+      </Text>
+
+      <Text style={styles.label}>Evidence photos</Text>
+      <Text style={styles.helper}>
+        Add up to {MAX_IMAGES} photos. Include an overall view
+        and close-ups of the damage.
+      </Text>
+
+      <View style={styles.imageActions}>
+        <TouchableOpacity
+          style={styles.secondaryButton}
+          onPress={takePhoto}
+          disabled={loading || images.length >= MAX_IMAGES}
         >
-          <Ionicons name="chevron-back" size={23} color={C.text} />
-        </Pressable>
-        <Text style={s.topTitle}>Report an Issue</Text>
-        <Pressable onPress={() =>
-          Alert.alert("Draft", "Draft saving will be added later.")
-        }>
-          <Text style={s.save}>Save draft</Text>
-        </Pressable>
+          <Text style={styles.secondaryButtonText}>
+            Take Photo
+          </Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={styles.secondaryButton}
+          onPress={chooseImages}
+          disabled={loading || images.length >= MAX_IMAGES}
+        >
+          <Text style={styles.secondaryButtonText}>
+            Choose Photos
+          </Text>
+        </TouchableOpacity>
       </View>
 
-      <View style={s.stepper}>
-        {["Evidence", "AI review", "Submit"].map((label, index) => (
-          <View key={label} style={s.stepItem}>
-            <View style={[s.circle, step >= index + 1 && s.activeCircle]}>
-              <Text style={[s.number, step >= index + 1 && s.activeNumber]}>
-                {index + 1}
-              </Text>
+      <Text style={styles.photoCount}>
+        {images.length} / {MAX_IMAGES} photos selected
+      </Text>
+
+      {images.length > 0 && (
+        <View style={styles.imageGrid}>
+          {images.map((item, index) => (
+            <View key={item.uri} style={styles.imageItem}>
+              <Image
+                source={{ uri: item.uri }}
+                style={styles.thumbnail}
+              />
+              <View style={styles.imageNumber}>
+                <Text style={styles.imageNumberText}>
+                  {index + 1}
+                </Text>
+              </View>
+              <TouchableOpacity
+                style={styles.removeButton}
+                onPress={() => removeImage(item.uri)}
+                disabled={loading}
+              >
+                <Text style={styles.removeButtonText}>×</Text>
+              </TouchableOpacity>
             </View>
-            <Text style={[s.stepLabel, step >= index + 1 && s.activeLabel]}>
-              {label}
+          ))}
+        </View>
+      )}
+
+      <Text style={styles.label}>Issue description</Text>
+      <TextInput
+        style={styles.textArea}
+        placeholder="Describe the problem and where you noticed it..."
+        placeholderTextColor={COLORS.muted}
+        value={description}
+        onChangeText={setDescription}
+        multiline
+        maxLength={2000}
+        textAlignVertical="top"
+      />
+      <Text style={styles.counter}>
+        {description.length}/2000
+      </Text>
+
+      <Text style={styles.label}>Issue category</Text>
+      <View style={styles.chipContainer}>
+        {CATEGORIES.map((item) => (
+          <TouchableOpacity
+            key={item}
+            style={[
+              styles.chip,
+              category === item && styles.selectedChip,
+            ]}
+            onPress={() => setCategory(item)}
+            disabled={loading}
+          >
+            <Text
+              style={[
+                styles.chipText,
+                category === item && styles.selectedChipText,
+              ]}
+            >
+              {item}
             </Text>
-          </View>
+          </TouchableOpacity>
         ))}
       </View>
 
-      <ScrollView
-        style={{ flex: 1 }}
-        contentContainerStyle={s.content}
-        keyboardShouldPersistTaps="handled"
+      <Text style={styles.label}>Severity</Text>
+      <View style={styles.chipContainer}>
+        {SEVERITIES.map((item) => (
+          <TouchableOpacity
+            key={item}
+            style={[
+              styles.chip,
+              severity === item && styles.selectedChip,
+            ]}
+            onPress={() => setSeverity(item)}
+            disabled={loading}
+          >
+            <Text
+              style={[
+                styles.chipText,
+                severity === item && styles.selectedChipText,
+              ]}
+            >
+              {item.charAt(0).toUpperCase() + item.slice(1)}
+            </Text>
+          </TouchableOpacity>
+        ))}
+      </View>
+
+      <Text style={styles.label}>Issue location</Text>
+      <TouchableOpacity
+        style={styles.locationButton}
+        onPress={captureLocation}
+        disabled={locationLoading || loading}
       >
-        {step === 1 && (
-          <>
-            <SectionHeading
-              number="1"
-              title="Add a photograph"
-              subtitle="A clear photo helps us understand the issue."
-            />
-
-            <View style={s.upload}>
-              {photo ? (
-                <Image source={{ uri: photo }} style={s.preview} />
-              ) : (
-                <>
-                  <View style={s.uploadIcon}>
-                    <Ionicons name="camera-outline" size={30} color={C.primary} />
-                  </View>
-                  <Text style={s.uploadTitle}>Add a photo</Text>
-                  <Text style={s.hint}>Take a new photo or choose from gallery</Text>
-
-                  <View style={s.photoActions}>
-                    <Pressable style={s.outlineButton} onPress={() => choosePhoto(true)}>
-                      <Ionicons name="camera-outline" color={C.primary} size={17} />
-                      <Text style={s.outlineText}>Camera</Text>
-                    </Pressable>
-                    <Pressable style={s.outlineButton} onPress={() => choosePhoto(false)}>
-                      <Ionicons name="image-outline" color={C.primary} size={17} />
-                      <Text style={s.outlineText}>Gallery</Text>
-                    </Pressable>
-                  </View>
-                </>
-              )}
-            </View>
-
-            {photo && (
-              <Pressable onPress={() => setPhoto(null)}>
-                <Text style={s.remove}>Remove photo</Text>
-              </Pressable>
-            )}
-
-            <SectionHeading
-              number="2"
-              title="Describe what happened"
-              subtitle="Use your own words — no technical details needed."
-            />
-
-            <TextInput
-              value={description}
-              onChangeText={setDescription}
-              multiline
-              textAlignVertical="top"
-              placeholder="Tell us what happened, where it happened and why it is a concern..."
-              placeholderTextColor="#9AA6A0"
-              style={s.description}
-            />
-
-            <SectionHeading
-              number="3"
-              title="Add the location"
-              subtitle="Help the right team find the exact spot."
-            />
-
-            <Pressable style={s.locationBox} onPress={getLocation} disabled={loading}>
-              {loading ? (
-                <ActivityIndicator color={C.primary} />
-              ) : (
-                <Ionicons name="location-outline" size={23} color={C.primary} />
-              )}
-              <View style={{ flex: 1 }}>
-                <Text style={s.locationTitle}>
-                  {coordinates ? "Location captured" : "Use my current location"}
-                </Text>
-                <Text style={s.hint}>
-                  {coordinates
-                    ? `${coordinates.latitude.toFixed(5)}, ${coordinates.longitude.toFixed(5)}`
-                    : "GPS location will be attached to your report"}
-                </Text>
-              </View>
-              <Ionicons name="chevron-forward" size={19} color={C.muted} />
-            </Pressable>
-          </>
-        )}
-
-        {step === 2 && (
-          <>
-            <View style={s.aiBadge}>
-              <Ionicons name="sparkles" size={17} color={C.primary} />
-              <Text style={s.aiText}>AI-ASSISTED REVIEW</Text>
-            </View>
-
-            <Text style={s.reviewTitle}>Let's review your report</Text>
-            <Text style={s.reviewSubtitle}>
-              This is a preview. Actual AI image analysis will be connected later.
-            </Text>
-
-            {photo && <Image source={{ uri: photo }} style={s.reviewImage} />}
-
-            <View style={s.card}>
-              <Text style={s.cardLabel}>SUGGESTED CATEGORY</Text>
-              <Text style={s.cardValue}>Awaiting image analysis</Text>
-              <Text style={s.hint}>No category has been verified yet.</Text>
-            </View>
-
-            <Text style={s.label}>Your description</Text>
-            <TextInput
-              value={description}
-              onChangeText={setDescription}
-              multiline
-              textAlignVertical="top"
-              style={[s.description, { minHeight: 145 }]}
-            />
-
-            <View style={s.notice}>
-              <Ionicons name="information-circle-outline" size={20} color={C.primary} />
-              <Text style={s.noticeText}>
-                AI-generated information will be a suggestion. You can review and edit it.
-              </Text>
-            </View>
-          </>
-        )}
-
-        {step === 3 && (
-          <>
-            <View style={s.doneIcon}>
-              <Ionicons name="clipboard-outline" size={38} color={C.primary} />
-            </View>
-
-            <Text style={s.reviewTitle}>Review before submitting</Text>
-            <Text style={s.reviewSubtitle}>
-              Check that the information below is correct.
-            </Text>
-
-            {photo && <Image source={{ uri: photo }} style={s.reviewImage} />}
-
-            <View style={s.card}>
-              <Text style={s.cardLabel}>DESCRIPTION</Text>
-              <Text style={s.cardValue}>{description || "No description provided."}</Text>
-            </View>
-
-            <View style={s.card}>
-              <Text style={s.cardLabel}>LOCATION</Text>
-              <Text style={s.cardValue}>
-                {coordinates
-                  ? `${coordinates.latitude.toFixed(5)}, ${coordinates.longitude.toFixed(5)}`
-                  : "Location not added"}
-              </Text>
-            </View>
-
-            <Pressable onPress={() => setStep(1)}>
-              <Text style={s.editLink}>Edit report details</Text>
-            </Pressable>
-          </>
-        )}
-      </ScrollView>
-
-      <View style={s.footer}>
-        <Pressable style={s.continueButton} onPress={nextStep}>
-          <Text style={s.continueText}>
-            {step === 1
-              ? "Continue to AI review"
-              : step === 2
-              ? "Review submission"
-              : "Submit Report"}
+        {locationLoading ? (
+          <ActivityIndicator color={COLORS.primary} />
+        ) : (
+          <Text style={styles.locationButtonText}>
+            {location
+              ? "Update GPS Location"
+              : "Capture Current Location"}
           </Text>
-          <Ionicons name="arrow-forward" size={19} color={C.white} />
-        </Pressable>
-      </View>
-    </View>
+        )}
+      </TouchableOpacity>
+
+      {location && (
+        <Text style={styles.locationInfo}>
+          Latitude: {location.coords.latitude.toFixed(6)}{"\n"}
+          Longitude: {location.coords.longitude.toFixed(6)}
+        </Text>
+      )}
+
+      <TouchableOpacity
+        style={[
+          styles.submitButton,
+          loading && styles.disabledButton,
+        ]}
+        onPress={submitReport}
+        disabled={loading}
+      >
+        {loading ? (
+          <View style={styles.loadingRow}>
+            <ActivityIndicator color={COLORS.white} />
+            <Text style={styles.submitButtonText}>
+              {"  "}Submitting report...
+            </Text>
+          </View>
+        ) : (
+          <Text style={styles.submitButtonText}>
+            Submit Report
+          </Text>
+        )}
+      </TouchableOpacity>
+    </ScrollView>
   );
 }
 
-function SectionHeading({ number, title, subtitle }: any) {
-  return (
-    <View style={s.sectionHeading}>
-      <View style={s.numberBox}>
-        <Text style={s.numberText}>{number}</Text>
-      </View>
-      <View style={{ flex: 1 }}>
-        <Text style={s.sectionTitle}>{title}</Text>
-        <Text style={s.hint}>{subtitle}</Text>
-      </View>
-    </View>
-  );
-}
-
-const s = StyleSheet.create({
-  page: { flex: 1, backgroundColor: C.background },
-  topbar: {
-    height: 62, backgroundColor: C.white,
-    borderBottomWidth: 1, borderBottomColor: C.border,
-    flexDirection: "row", alignItems: "center",
-    justifyContent: "space-between", paddingHorizontal: 15,
+const styles = StyleSheet.create({
+  screen: {
+    flex: 1,
+    backgroundColor: COLORS.background,
   },
-  back: {
-    width: 42, height: 42, borderRadius: 14,
-    borderWidth: 1, borderColor: C.border,
-    alignItems: "center", justifyContent: "center",
+  container: {
+    padding: 20,
+    paddingBottom: 40,
   },
-  topTitle: { fontWeight: "900", fontSize: 16, color: C.text },
-  save: { color: C.primary, fontSize: 12, fontWeight: "800" },
-  stepper: {
-    height: 85, backgroundColor: C.white,
-    flexDirection: "row", justifyContent: "space-around",
-    alignItems: "center", borderBottomWidth: 1, borderBottomColor: C.border,
+  heading: {
+    fontSize: 26,
+    fontWeight: "700",
+    color: COLORS.text,
   },
-  stepItem: { alignItems: "center", gap: 6, width: "30%" },
-  circle: {
-    width: 29, height: 29, borderRadius: 15,
-    borderWidth: 1, borderColor: C.border,
-    alignItems: "center", justifyContent: "center",
+  subtitle: {
+    color: COLORS.muted,
+    marginTop: 6,
+    marginBottom: 20,
+    lineHeight: 21,
   },
-  activeCircle: { backgroundColor: C.primary, borderColor: C.primary },
-  number: { fontSize: 11, color: C.muted, fontWeight: "800" },
-  activeNumber: { color: C.white },
-  stepLabel: { fontSize: 10, color: C.muted },
-  activeLabel: { color: C.primary, fontWeight: "900" },
-  content: { padding: 20, paddingBottom: 25 },
-  sectionHeading: {
-    flexDirection: "row", gap: 13,
-    alignItems: "flex-start", marginTop: 9, marginBottom: 16,
+  label: {
+    fontSize: 15,
+    fontWeight: "700",
+    color: COLORS.text,
+    marginTop: 20,
+    marginBottom: 10,
   },
-  numberBox: {
-    width: 31, height: 31, borderRadius: 10,
-    backgroundColor: C.primaryLight,
-    alignItems: "center", justifyContent: "center",
+  helper: {
+    color: COLORS.muted,
+    fontSize: 13,
+    lineHeight: 19,
+    marginBottom: 12,
   },
-  numberText: { color: C.primary, fontWeight: "900" },
-  sectionTitle: { fontSize: 17, color: C.text },
-  hint: { fontSize: 11, color: C.muted, marginTop: 5, lineHeight: 16 },
-  upload: {
-    minHeight: 220, borderWidth: 1, borderStyle: "dashed",
-    borderColor: "#B9D2C7", backgroundColor: "#FBFDFC",
-    borderRadius: 23, alignItems: "center",
-    justifyContent: "center", padding: 18, overflow: "hidden",
+  imageActions: {
+    flexDirection: "row",
+    gap: 10,
   },
-  uploadIcon: {
-    width: 64, height: 64, borderRadius: 20,
-    backgroundColor: C.primaryLight,
-    alignItems: "center", justifyContent: "center", marginBottom: 12,
+  secondaryButton: {
+    flex: 1,
+    padding: 14,
+    alignItems: "center",
+    borderWidth: 1,
+    borderColor: COLORS.primary,
+    borderRadius: 10,
   },
-  uploadTitle: { fontSize: 14, color: C.text, fontWeight: "900" },
-  photoActions: { flexDirection: "row", gap: 10, marginTop: 17 },
-  outlineButton: {
-    borderWidth: 1, borderColor: C.border,
-    backgroundColor: C.white, borderRadius: 13,
-    paddingHorizontal: 14, paddingVertical: 10,
-    flexDirection: "row", alignItems: "center", gap: 7,
+  secondaryButtonText: {
+    color: COLORS.primary,
+    fontWeight: "600",
   },
-  outlineText: { color: C.primary, fontSize: 11, fontWeight: "800" },
-  preview: { width: "100%", height: 210, borderRadius: 16 },
-  remove: { color: C.danger, textAlign: "right", marginTop: 8, fontWeight: "800" },
-  description: {
-    minHeight: 145, backgroundColor: C.white,
-    borderRadius: 21, borderWidth: 1, borderColor: C.border,
-    padding: 17, fontSize: 13, lineHeight: 22,
-    color: C.text, marginBottom: 22,
+  photoCount: {
+    color: COLORS.muted,
+    marginTop: 10,
+    fontSize: 12,
   },
-  locationBox: {
-    backgroundColor: C.white, borderWidth: 1,
-    borderColor: C.border, borderRadius: 18,
-    padding: 16, flexDirection: "row",
-    alignItems: "center", gap: 12,
+  imageGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 10,
+    marginTop: 14,
   },
-  locationTitle: { fontSize: 13, fontWeight: "800", color: C.text },
-  footer: {
-    padding: 15, paddingBottom: 18, backgroundColor: C.white,
-    borderTopWidth: 1, borderTopColor: C.border,
+  imageItem: {
+    width: "30%",
+    aspectRatio: 1,
+    position: "relative",
   },
-  continueButton: {
-    height: 55, backgroundColor: C.primary,
-    borderRadius: 16, alignItems: "center",
-    justifyContent: "center", flexDirection: "row", gap: 10,
+  thumbnail: {
+    width: "100%",
+    height: "100%",
+    borderRadius: 10,
+    backgroundColor: COLORS.border,
   },
-  continueText: { color: C.white, fontSize: 14, fontWeight: "900" },
-  aiBadge: {
-    alignSelf: "flex-start", backgroundColor: C.primaryLight,
-    borderRadius: 20, paddingHorizontal: 12, paddingVertical: 8,
-    flexDirection: "row", gap: 7, alignItems: "center",
+  imageNumber: {
+    position: "absolute",
+    left: 6,
+    bottom: 6,
+    backgroundColor: COLORS.primary,
+    borderRadius: 12,
+    width: 24,
+    height: 24,
+    justifyContent: "center",
+    alignItems: "center",
   },
-  aiText: { fontSize: 10, color: C.primary, fontWeight: "900", letterSpacing: 1 },
-  reviewTitle: { fontSize: 25, fontWeight: "700", color: C.text, marginTop: 18 },
-  reviewSubtitle: {
-    fontSize: 13, lineHeight: 20, color: C.muted,
-    marginTop: 8, marginBottom: 18,
+  imageNumberText: {
+    color: COLORS.white,
+    fontSize: 12,
+    fontWeight: "700",
   },
-  reviewImage: { width: "100%", height: 190, borderRadius: 18, marginBottom: 15 },
-  card: {
-    backgroundColor: C.white, borderWidth: 1, borderColor: C.border,
-    borderRadius: 17, padding: 16, marginBottom: 13,
+  removeButton: {
+    position: "absolute",
+    top: 4,
+    right: 4,
+    backgroundColor: COLORS.danger,
+    width: 25,
+    height: 25,
+    borderRadius: 13,
+    justifyContent: "center",
+    alignItems: "center",
   },
-  cardLabel: { fontSize: 10, color: C.primary, fontWeight: "900", letterSpacing: 1 },
-  cardValue: { fontSize: 14, color: C.text, fontWeight: "700", marginTop: 8, lineHeight: 21 },
-  label: { fontSize: 13, color: C.text, fontWeight: "900", marginBottom: 9 },
-  notice: {
-    backgroundColor: C.primaryLight, padding: 14,
-    borderRadius: 15, flexDirection: "row", gap: 10, alignItems: "center",
+  removeButtonText: {
+    color: COLORS.white,
+    fontSize: 20,
+    lineHeight: 23,
+    fontWeight: "700",
   },
-  noticeText: { flex: 1, fontSize: 11, color: C.primary, lineHeight: 17 },
-  doneIcon: {
-    width: 75, height: 75, borderRadius: 24,
-    backgroundColor: C.primaryLight,
-    alignItems: "center", justifyContent: "center", marginTop: 12,
+  textArea: {
+    minHeight: 120,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: 10,
+    color: COLORS.text,
+    backgroundColor: COLORS.surface,
   },
-  editLink: { color: C.primary, fontWeight: "900", marginTop: 7 },
+  counter: {
+    textAlign: "right",
+    color: COLORS.muted,
+    marginTop: 5,
+    fontSize: 12,
+  },
+  chipContainer: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 9,
+  },
+  chip: {
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    backgroundColor: COLORS.surface,
+  },
+  selectedChip: {
+    backgroundColor: COLORS.primary,
+    borderColor: COLORS.primary,
+  },
+  chipText: {
+    color: COLORS.text,
+    fontSize: 13,
+  },
+  selectedChipText: {
+    color: COLORS.white,
+    fontWeight: "700",
+  },
+  locationButton: {
+    padding: 15,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: COLORS.primary,
+    alignItems: "center",
+  },
+  locationButtonText: {
+    color: COLORS.primary,
+    fontWeight: "700",
+  },
+  locationInfo: {
+    marginTop: 10,
+    color: COLORS.success,
+    lineHeight: 22,
+  },
+  submitButton: {
+    marginTop: 28,
+    padding: 17,
+    borderRadius: 12,
+    alignItems: "center",
+    backgroundColor: COLORS.primary,
+  },
+  disabledButton: {
+    opacity: 0.6,
+  },
+  loadingRow: {
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  submitButtonText: {
+    color: COLORS.white,
+    fontSize: 16,
+    fontWeight: "700",
+  },
 });
