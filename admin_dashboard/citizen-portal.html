@@ -469,7 +469,7 @@
         <i class="fa-regular fa-circle-question"></i>
         <div>
           <h4>Can't find a report?</h4>
-          <p>Search by your reference number (e.g. CI-2026-00001) or contact campus estate support.</p>
+          <p>Search by your reference number or contact campus estate support.</p>
         </div>
       </div>
 
@@ -731,7 +731,7 @@
 
       // Render cards matching Image 2
       container.innerHTML = filtered.map(c => `
-        <div class="report-item-card" onclick="openTrackModal(${c.complaint_id})" style="cursor: pointer;">
+        <div class="report-item-card" onclick="openTrackModal('${c.complaint_id}')" style="cursor: pointer;">
           <div class="report-item-thumb">
             <img src="${c.image_path ? '/' + c.image_path : 'assets/placeholder.svg'}" alt="Evidence">
           </div>
@@ -743,7 +743,7 @@
               ${c.description}
             </div>
             <div class="report-item-meta">
-              <span>CI-2026-${String(c.complaint_id).padStart(5, '0')}</span>
+              <span>${c.complaint_id}</span>
               &bull;
               <span><i class="fa-regular fa-clock"></i> ${formatDate(c.created_at)}</span>
             </div>
@@ -767,7 +767,7 @@
       }
 
       container.innerHTML = recent.map(c => `
-        <div class="report-item-card" onclick="openTrackModal(${c.complaint_id})" style="cursor: pointer;">
+        <div class="report-item-card" onclick="openTrackModal('${c.complaint_id}')" style="cursor: pointer;">
           <div class="report-item-thumb">
             <img src="${c.image_path ? '/' + c.image_path : 'assets/placeholder.svg'}" alt="Evidence">
           </div>
@@ -779,7 +779,7 @@
               ${c.description}
             </div>
             <div class="report-item-meta">
-              <span>CI-2026-${String(c.complaint_id).padStart(5, '0')}</span>
+              <span>${c.complaint_id}</span>
               &bull;
               <span><i class="fa-regular fa-clock"></i> ${formatDate(c.created_at)}</span>
             </div>
@@ -826,7 +826,7 @@
           summaryCard.innerHTML = `
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
               <div>
-                <span style="font-size: 11px; font-weight: 700; color: var(--primary);">CI-2026-${String(c.complaint_id).padStart(5, '0')}</span>
+                <span style="font-size: 11px; font-weight: 700; color: var(--primary);">${c.complaint_id}</span>
                 <h3 style="font-size: 16px; font-weight: 800; color: #111827; margin-top: 2px;">${c.category_name}</h3>
               </div>
               ${getStatusBadge(c.status)}
@@ -866,8 +866,9 @@
       document.getElementById('trackModal').classList.remove('active');
     }
 
-    function logoutCitizen() {
+    async function logoutCitizen() {
       if (confirm('Are you sure you want to log out of Civic Intelligence?')) {
+        await fetch('/api/citizen/logout',{method:'POST'});
         localStorage.removeItem('activeCitizen');
         window.location.href = 'citizen-login.html';
       }

@@ -113,7 +113,9 @@ Deno.serve(async (req: Request) => {
 
   try {
 
-    const supabaseUrl = Deno.env.get("EXPO_PUBLIC_SUPABASE_URL");
+    const supabaseUrl =
+      Deno.env.get("EXPO_PUBLIC_SUPABASE_URL") ||
+      Deno.env.get("SUPABASE_URL");
     const publishableKey =
       Deno.env.get("EXPO_PUBLIC_SUPABASE_KEY") ||
       Deno.env.get("SUPABASE_ANON_KEY");
@@ -403,7 +405,7 @@ Return exactly this JSON structure:
     ];
 
     const geminiResponse = await fetch(
-      "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent",
+      "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
       {
         method: "POST",
         headers: {

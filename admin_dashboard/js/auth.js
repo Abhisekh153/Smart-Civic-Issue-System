@@ -27,15 +27,6 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
-  // Auto Fill Demo Credentials Helper
-  if (fillDemoBtn) {
-    fillDemoBtn.addEventListener('click', () => {
-      emailInput.value = 'admin@tezu.ac.in';
-      passwordInput.value = 'AdminPassword123';
-      showToast('Demo administrator credentials filled!', 'info');
-    });
-  }
-
   // Alert display helper
   function showAlert(msg, type = 'error') {
     alertBox.style.display = 'block';

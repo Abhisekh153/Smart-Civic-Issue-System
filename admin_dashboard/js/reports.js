@@ -117,12 +117,12 @@ function renderStatusBreakdown(statuses) {
   const ctx = document.getElementById('statusReportChart');
   if (!ctx) return;
 
-  const order = ['Submitted', 'Under Review', 'In Progress', 'Resolved'];
+  const order = ['Submitted', 'Under Review', 'In Progress', 'Resolved', 'Rejected'];
   const colorMap = {
     'Submitted': '#b91c1c',
     'Under Review': '#b45309',
     'In Progress': '#0369a1',
-    'Resolved': '#15803d'
+    'Rejected': '#64748b', 'Resolved': '#15803d'
   };
 
   const countMap = {};

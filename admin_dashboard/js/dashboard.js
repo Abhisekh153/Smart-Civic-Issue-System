@@ -97,12 +97,12 @@ function renderStatusChart(data) {
   if (!ctx) return;
 
   // Order by standard lifecycle
-  const order = ['Submitted', 'Under Review', 'In Progress', 'Resolved'];
+  const order = ['Submitted', 'Under Review', 'In Progress', 'Resolved', 'Rejected'];
   const statusColorMap = {
     'Submitted': '#b91c1c',
     'Under Review': '#b45309',
     'In Progress': '#0369a1',
-    'Resolved': '#15803d'
+    'Rejected': '#64748b', 'Resolved': '#15803d'
   };
 
   const countMap = {};

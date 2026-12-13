@@ -410,14 +410,7 @@
           </button>
         </form>
 
-        <div class="divider-text">
-          <span>or continue with</span>
-        </div>
 
-        <button type="button" class="btn-social-outline" id="btnAutoFillDemo">
-          <i class="fa-solid fa-user-check" style="color: var(--primary);"></i>
-          <span>Auto Fill Demo Citizen Account</span>
-        </button>
 
         <div class="auth-mode-toggle">
           Don't have an account? <a href="javascript:void(0)" onclick="toggleAuthView('register')">Create account</a>
@@ -472,14 +465,7 @@
           </button>
         </form>
 
-        <div class="divider-text">
-          <span>or continue with</span>
-        </div>
 
-        <button type="button" class="btn-social-outline" onclick="handleGoogleDemoSignIn()">
-          <i class="fa-brands fa-google" style="color: #ea4335;"></i>
-          <span>Continue with Google</span>
-        </button>
 
         <div class="auth-mode-toggle">
           Already have an account? <a href="javascript:void(0)" onclick="toggleAuthView('signin')">Sign in</a>
@@ -533,38 +519,6 @@
         alertBox.style.backgroundColor = '#dcfce7';
         alertBox.style.color = '#15803d';
         alertBox.style.border = '1px solid #bbf7d0';
-      }
-    }
-
-    // Auto Fill Demo Citizen
-    document.getElementById('btnAutoFillDemo').addEventListener('click', () => {
-      document.getElementById('loginEmail').value = 'rahul.sharma@gmail.com';
-      document.getElementById('loginPassword').value = 'CitizenPass123';
-      showToast('Demo citizen credentials filled!', 'info');
-    });
-
-    // Google Sign-In handler (calls backend /api/auth/google)
-    async function handleGoogleDemoSignIn() {
-      try {
-        const res = await fetch('/api/auth/google', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ id_token: 'demo_google_id_token' })
-        });
-        const data = await res.json();
-        if (res.ok && data.success) {
-          localStorage.setItem('activeCitizen', JSON.stringify(data.user));
-          localStorage.setItem('civicAccessToken', data.access_token);
-          showToast(`Signed in with Google as ${data.user.name}!`, 'success');
-          showAlert('Google sign-in successful! Redirecting...', 'success');
-          setTimeout(() => {
-            window.location.href = 'citizen-portal.html';
-          }, 700);
-        } else {
-          showAlert(data.message || 'Google sign-in failed.', 'error');
-        }
-      } catch (err) {
-        showAlert('Could not connect to backend server.', 'error');
       }
     }
 

@@ -380,10 +380,9 @@ export default function ReportScreen() {
         .from("civic_reports")
         .insert({
           user_id: user.id,
-          description: description.trim() || null,
-
-          // The database requires a non-null image_path for photo-only reports.
-          image_path: images.length > 0 ? "pending" : null,
+          description:
+            description.trim() || (images.length > 0 ? "Photo report" : null),
+          image_path: null,
 
           latitude: location?.coords.latitude ?? null,
           longitude: location?.coords.longitude ?? null,
@@ -452,13 +451,11 @@ export default function ReportScreen() {
 
         if (imageInsertError) throw imageInsertError;
 
-        // Store the first image in the legacy report column too.
-        const { error: updateError } = await supabase
+        // Best-effort legacy column sync (handled server-side by trigger when UPDATE is restricted).
+        await supabase
           .from("civic_reports")
           .update({ image_path: uploadedPaths[0] })
           .eq("id", report.id);
-
-        if (updateError) throw updateError;
       }
 
       Alert.alert(

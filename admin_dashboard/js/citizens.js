@@ -75,7 +75,7 @@ async function loadCitizens(search = '') {
       </td>
       <td style="font-size: 12px; color: var(--text-muted);">${formatDate(c.created_at)}</td>
       <td>
-        <button class="btn btn-outline btn-sm" onclick="viewCitizenDetail(${c.user_id})">
+        <button class="btn btn-outline btn-sm" onclick="viewCitizenDetail('${c.user_id}')">
           <i class="fa-solid fa-folder-open"></i>
           <span>Submissions</span>
         </button>

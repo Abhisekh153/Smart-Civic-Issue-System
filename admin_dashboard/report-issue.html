@@ -587,7 +587,7 @@
         const data = await res.json();
 
         if (res.ok && data.success) {
-          showToast(`Report logged! Reference: CI-2026-${String(data.complaint_id).padStart(5, '0')}`, 'success');
+          showToast(`Report logged! Reference: ${data.complaint_id}`, 'success');
           setTimeout(() => {
             window.location.href = 'citizen-portal.html?view=reports';
           }, 1000);

@@ -146,6 +146,7 @@ function getStatusBadge(status) {
     'Submitted': { class: 'badge-submitted', icon: 'fa-circle-dot' },
     'Under Review': { class: 'badge-under-review', icon: 'fa-magnifying-glass' },
     'In Progress': { class: 'badge-in-progress', icon: 'fa-screwdriver-wrench' },
+    'Rejected': { class: 'badge-submitted', icon: 'fa-ban' },
     'Resolved': { class: 'badge-resolved', icon: 'fa-circle-check' }
   };
   const item = map[status] || { class: 'badge-submitted', icon: 'fa-circle-dot' };

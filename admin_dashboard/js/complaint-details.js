@@ -66,10 +66,11 @@ async function loadComplaintDetails() {
   document.getElementById('valDescription').textContent = currentComplaint.description;
   document.getElementById('valAddress').textContent = currentComplaint.address;
 
-  const lat = currentComplaint.latitude || 26.7006;
-  const lng = currentComplaint.longitude || 92.8306;
-  document.getElementById('valCoordinates').textContent = `Latitude: ${lat.toFixed(6)}, Longitude: ${lng.toFixed(6)}`;
-  document.getElementById('mapCoordDisplay').textContent = `Lat: ${lat.toFixed(6)}, Lng: ${lng.toFixed(6)}`;
+  const {latitude: lat, longitude: lng} = currentComplaint;
+  const located = Number.isFinite(lat) && Number.isFinite(lng);
+  for (const key of ['valCoordinates','mapCoordDisplay']) {
+    document.getElementById(key).textContent = located ? lat.toFixed(6)+', '+lng.toFixed(6) : 'Location unavailable';
+  }
 
   // Photo
   const imgEl = document.getElementById('complaintImage');
@@ -84,7 +85,7 @@ async function loadComplaintDetails() {
   }
 
   // Render Leaflet Map
-  initDetailMap(lat, lng, currentComplaint);
+  if (located) initDetailMap(lat, lng, currentComplaint);
 
   // Render Status History Timeline
   renderTimeline(history);
@@ -114,7 +115,7 @@ function initDetailMap(lat, lng, complaint) {
     'Submitted': '#b91c1c',
     'Under Review': '#b45309',
     'In Progress': '#0369a1',
-    'Resolved': '#15803d'
+    'Rejected': '#64748b', 'Resolved': '#15803d'
   };
 
   const markerColor = statusColorMap[complaint.status] || '#2563eb';
