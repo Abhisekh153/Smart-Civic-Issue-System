@@ -23,7 +23,7 @@ const CATEGORIES = [
   "Road damage",
   "Garbage",
   "Water supply",
-  "Streetlight",
+  "Streetlights",
   "Drainage",
   "Public safety",
   "Other",
@@ -32,45 +32,52 @@ const CATEGORIES = [
 const SEVERITIES = ["low", "medium", "high", "critical"] as const;
 type Severity = (typeof SEVERITIES)[number];
 
+type AIAnalysis = {
+  category: string;
+  severity: Severity;
+  summary: string;
+  suggestedDescription: string;
+  recommendedAction: string;
+  confidence: "low" | "medium" | "high";
+};
+
 export default function ReportScreen() {
   const [description, setDescription] = useState("");
   const [category, setCategory] = useState("Other");
   const [severity, setSeverity] = useState<Severity>("medium");
-  const [images, setImages] =
-    useState<ImagePicker.ImagePickerAsset[]>([]);
+  const [images, setImages] = useState<ImagePicker.ImagePickerAsset[]>([]);
   const [location, setLocation] =
     useState<Location.LocationObject | null>(null);
+
   const [loading, setLoading] = useState(false);
+  const [analyzing, setAnalyzing] = useState(false);
   const [locationLoading, setLocationLoading] = useState(false);
+  const [analysis, setAnalysis] = useState<AIAnalysis | null>(null);
 
   const addImages = (newImages: ImagePicker.ImagePickerAsset[]) => {
     setImages((current) => {
       const remaining = MAX_IMAGES - current.length;
 
       if (remaining <= 0) {
-        Alert.alert(
-          "Photo limit reached",
-          `You can attach up to ${MAX_IMAGES} photos.`
-        );
+        Alert.alert("Photo limit reached", `You can attach up to ${MAX_IMAGES} photos.`);
         return current;
       }
 
       const uniqueImages = newImages.filter(
         (candidate) =>
-          !current.some((existing) => existing.uri === candidate.uri)
+          !current.some((existing) => existing.uri === candidate.uri),
       );
 
       const accepted = uniqueImages.slice(0, remaining);
 
       if (accepted.length < uniqueImages.length) {
-        Alert.alert(
-          "Photo limit",
-          `Only ${remaining} more photo(s) can be added.`
-        );
+        Alert.alert("Photo limit", `Only ${remaining} more photo(s) can be added.`);
       }
 
       return [...current, ...accepted];
     });
+
+    setAnalysis(null);
   };
 
   const chooseImages = async () => {
@@ -81,7 +88,7 @@ export default function ReportScreen() {
       if (!permission.granted) {
         Alert.alert(
           "Permission required",
-          "Please allow photo library access to attach evidence."
+          "Please allow photo library access to attach evidence.",
         );
         return;
       }
@@ -89,10 +96,7 @@ export default function ReportScreen() {
       const remaining = MAX_IMAGES - images.length;
 
       if (remaining <= 0) {
-        Alert.alert(
-          "Photo limit reached",
-          `You can attach up to ${MAX_IMAGES} photos.`
-        );
+        Alert.alert("Photo limit reached", `You can attach up to ${MAX_IMAGES} photos.`);
         return;
       }
 
@@ -103,9 +107,7 @@ export default function ReportScreen() {
         quality: 0.8,
       });
 
-      if (!result.canceled) {
-        addImages(result.assets);
-      }
+      if (!result.canceled) addImages(result.assets);
     } catch (error) {
       console.error("Gallery error:", error);
       Alert.alert("Error", "Could not open your photo gallery.");
@@ -115,10 +117,7 @@ export default function ReportScreen() {
   const takePhoto = async () => {
     try {
       if (images.length >= MAX_IMAGES) {
-        Alert.alert(
-          "Photo limit reached",
-          `You can attach up to ${MAX_IMAGES} photos.`
-        );
+        Alert.alert("Photo limit reached", `You can attach up to ${MAX_IMAGES} photos.`);
         return;
       }
 
@@ -128,7 +127,7 @@ export default function ReportScreen() {
       if (!permission.granted) {
         Alert.alert(
           "Permission required",
-          "Please allow camera access to capture evidence."
+          "Please allow camera access to capture evidence.",
         );
         return;
       }
@@ -148,9 +147,8 @@ export default function ReportScreen() {
   };
 
   const removeImage = (uri: string) => {
-    setImages((current) =>
-      current.filter((item) => item.uri !== uri)
-    );
+    setImages((current) => current.filter((item) => item.uri !== uri));
+    setAnalysis(null);
   };
 
   const captureLocation = async () => {
@@ -163,26 +161,178 @@ export default function ReportScreen() {
       if (!permission.granted) {
         Alert.alert(
           "Location permission required",
-          "Allow location access to attach the issue's location."
+          "Allow location access to attach the issue's location.",
         );
         return;
       }
 
-      const current =
-        await Location.getCurrentPositionAsync({
-          accuracy: Location.Accuracy.High,
-        });
+      const current = await Location.getCurrentPositionAsync({
+        accuracy: Location.Accuracy.High,
+      });
 
       setLocation(current);
     } catch (error) {
       console.error("Location error:", error);
       Alert.alert(
         "Location unavailable",
-        "Could not retrieve your current location. Please try again."
+        "Could not retrieve your current location. Please try again.",
       );
     } finally {
       setLocationLoading(false);
     }
+  };
+
+  // Uploads an image temporarily so the Edge Function can access it.
+  const uploadTemporaryImage = async (
+    image: ImagePicker.ImagePickerAsset,
+    userId: string,
+    folder: string,
+    index: number,
+  ): Promise<string> => {
+    const response = await fetch(image.uri);
+
+    if (!response.ok) {
+      throw new Error(`Could not read photo ${index + 1}.`);
+    }
+
+    const blob = await response.blob();
+    const mimeType = image.mimeType || "image/jpeg";
+
+    const extension =
+      mimeType === "image/png"
+        ? "png"
+        : mimeType === "image/webp"
+          ? "webp"
+          : "jpg";
+
+    const path = `${userId}/${folder}/${Date.now()}-${index}.${extension}`;
+
+    const { error } = await supabase.storage
+      .from(BUCKET)
+      .upload(path, blob, {
+        contentType: mimeType,
+        upsert: false,
+      });
+
+    if (error) throw error;
+
+    return path;
+  };
+
+  // Sends the description and every selected image to Gemini.
+  const analyseReport = async () => {
+    if (!description.trim() && images.length === 0) {
+      Alert.alert(
+        "Evidence required",
+        "Add a description or at least one photograph before requesting AI analysis.",
+      );
+      return;
+    }
+
+    setAnalyzing(true);
+    setAnalysis(null);
+
+    const temporaryPaths: string[] = [];
+
+    try {
+      const {
+        data: { user },
+        error: userError,
+      } = await supabase.auth.getUser();
+
+      if (userError || !user) {
+        throw new Error("Please sign in again before analysing your report.");
+      }
+
+      const folder = `analysis-${Date.now()}`;
+
+      for (let index = 0; index < images.length; index++) {
+        const path = await uploadTemporaryImage(
+          images[index],
+          user.id,
+          folder,
+          index,
+        );
+
+        temporaryPaths.push(path);
+      }
+
+      const { data, error } = await supabase.functions.invoke(
+        "analyze_report",
+        {
+          body: {
+            description: description.trim(),
+            imagePaths: temporaryPaths,
+          },
+        },
+      );
+
+      if (error) {
+        console.error("AI function error:", error);
+        throw new Error(
+          "Could not connect to the AI analysis service. Please try again.",
+        );
+      }
+
+      if (data?.error) {
+        throw new Error(data.error);
+      }
+
+      if (!data?.analysis) {
+        throw new Error("The AI service returned an empty result.");
+      }
+
+      const result = data.analysis as AIAnalysis;
+
+      setAnalysis(result);
+
+      Alert.alert(
+        "Analysis complete",
+        "Review the AI suggestions below before submitting your report.",
+      );
+    } catch (error) {
+      console.error("AI analysis error:", error);
+
+      Alert.alert(
+        "Analysis unavailable",
+        error instanceof Error
+          ? error.message
+          : "Could not analyse this report. You can still submit it manually.",
+      );
+    } finally {
+      if (temporaryPaths.length > 0) {
+        const { error } = await supabase.storage
+          .from(BUCKET)
+          .remove(temporaryPaths);
+
+        if (error) {
+          console.warn("Temporary image cleanup failed:", error);
+        }
+      }
+
+      setAnalyzing(false);
+    }
+  };
+
+  const applySuggestions = () => {
+    if (!analysis) return;
+
+    if (analysis.suggestedDescription) {
+      setDescription(analysis.suggestedDescription);
+    }
+
+    if (CATEGORIES.includes(analysis.category)) {
+      setCategory(analysis.category);
+    }
+
+    if (SEVERITIES.includes(analysis.severity)) {
+      setSeverity(analysis.severity);
+    }
+
+    Alert.alert(
+      "Suggestions applied",
+      "You can still edit the description, category and severity before submitting.",
+    );
   };
 
   const resetForm = () => {
@@ -191,13 +341,14 @@ export default function ReportScreen() {
     setSeverity("medium");
     setImages([]);
     setLocation(null);
+    setAnalysis(null);
   };
 
   const submitReport = async () => {
     if (!description.trim() && images.length === 0) {
       Alert.alert(
         "Report details required",
-        "Please enter a description or attach at least one image."
+        "Please enter a description or attach at least one image.",
       );
       return;
     }
@@ -205,7 +356,7 @@ export default function ReportScreen() {
     if (description.trim().length > 2000) {
       Alert.alert(
         "Description too long",
-        "Please keep the description under 2000 characters."
+        "Please keep the description under 2000 characters.",
       );
       return;
     }
@@ -225,13 +376,15 @@ export default function ReportScreen() {
         throw new Error("Please log in again before submitting.");
       }
 
-      // Create the report first so every image can reference its report ID.
       const { data: report, error: reportError } = await supabase
         .from("civic_reports")
         .insert({
           user_id: user.id,
           description: description.trim() || null,
-          image_path: null,
+
+          // The database requires a non-null image_path for photo-only reports.
+          image_path: images.length > 0 ? "pending" : null,
+
           latitude: location?.coords.latitude ?? null,
           longitude: location?.coords.longitude ?? null,
           category,
@@ -245,7 +398,6 @@ export default function ReportScreen() {
 
       reportId = report.id;
 
-      // Upload every selected image into this report's folder.
       const imageRows: {
         report_id: string;
         user_id: string;
@@ -255,18 +407,15 @@ export default function ReportScreen() {
 
       for (let index = 0; index < images.length; index++) {
         const image = images[index];
-
         const response = await fetch(image.uri);
 
         if (!response.ok) {
-          throw new Error(
-            `Could not read photo ${index + 1}.`
-          );
+          throw new Error(`Could not read photo ${index + 1}.`);
         }
 
-        const imageBlob = await response.blob();
-
+        const blob = await response.blob();
         const mimeType = image.mimeType || "image/jpeg";
+
         const extension =
           mimeType === "image/png"
             ? "png"
@@ -279,7 +428,7 @@ export default function ReportScreen() {
 
         const { error: uploadError } = await supabase.storage
           .from(BUCKET)
-          .upload(path, imageBlob, {
+          .upload(path, blob, {
             contentType: mimeType,
             upsert: false,
           });
@@ -296,24 +445,30 @@ export default function ReportScreen() {
         });
       }
 
-      // Link all uploaded images to the report.
       if (imageRows.length > 0) {
         const { error: imageInsertError } = await supabase
           .from("civic_report_images")
           .insert(imageRows);
 
         if (imageInsertError) throw imageInsertError;
+
+        // Store the first image in the legacy report column too.
+        const { error: updateError } = await supabase
+          .from("civic_reports")
+          .update({ image_path: uploadedPaths[0] })
+          .eq("id", report.id);
+
+        if (updateError) throw updateError;
       }
 
       Alert.alert(
         "Report submitted",
         `Your report and ${images.length} photo(s) have been submitted successfully.`,
-        [{ text: "OK", onPress: resetForm }]
+        [{ text: "OK", onPress: resetForm }],
       );
     } catch (error) {
       console.error("Report submission error:", error);
 
-      // Clean up uploaded files and the incomplete report.
       if (uploadedPaths.length > 0) {
         const { error: cleanupError } = await supabase.storage
           .from(BUCKET)
@@ -331,19 +486,16 @@ export default function ReportScreen() {
           .eq("id", reportId);
 
         if (reportCleanupError) {
-          console.warn(
-            "Incomplete report cleanup failed:",
-            reportCleanupError
-          );
+          console.warn("Incomplete report cleanup failed:", reportCleanupError);
         }
       }
 
-      const message =
+      Alert.alert(
+        "Submission failed",
         error instanceof Error
           ? error.message
-          : "Something went wrong while submitting your report.";
-
-      Alert.alert("Submission failed", message);
+          : "Something went wrong while submitting your report.",
+      );
     } finally {
       setLoading(false);
     }
@@ -356,36 +508,32 @@ export default function ReportScreen() {
       keyboardShouldPersistTaps="handled"
     >
       <Text style={styles.heading}>Report an Issue</Text>
+
       <Text style={styles.subtitle}>
-        Show us the problem from different angles to help us
-        understand the damage.
+        Show us the problem from different angles to help us understand the damage.
       </Text>
 
       <Text style={styles.label}>Evidence photos</Text>
+
       <Text style={styles.helper}>
-        Add up to {MAX_IMAGES} photos. Include an overall view
-        and close-ups of the damage.
+        Add up to {MAX_IMAGES} photos. Include an overall view and close-ups of the damage.
       </Text>
 
       <View style={styles.imageActions}>
         <TouchableOpacity
           style={styles.secondaryButton}
           onPress={takePhoto}
-          disabled={loading || images.length >= MAX_IMAGES}
+          disabled={loading || analyzing || images.length >= MAX_IMAGES}
         >
-          <Text style={styles.secondaryButtonText}>
-            Take Photo
-          </Text>
+          <Text style={styles.secondaryButtonText}>Take Photo</Text>
         </TouchableOpacity>
 
         <TouchableOpacity
           style={styles.secondaryButton}
           onPress={chooseImages}
-          disabled={loading || images.length >= MAX_IMAGES}
+          disabled={loading || analyzing || images.length >= MAX_IMAGES}
         >
-          <Text style={styles.secondaryButtonText}>
-            Choose Photos
-          </Text>
+          <Text style={styles.secondaryButtonText}>Choose Photos</Text>
         </TouchableOpacity>
       </View>
 
@@ -397,19 +545,16 @@ export default function ReportScreen() {
         <View style={styles.imageGrid}>
           {images.map((item, index) => (
             <View key={item.uri} style={styles.imageItem}>
-              <Image
-                source={{ uri: item.uri }}
-                style={styles.thumbnail}
-              />
+              <Image source={{ uri: item.uri }} style={styles.thumbnail} />
+
               <View style={styles.imageNumber}>
-                <Text style={styles.imageNumberText}>
-                  {index + 1}
-                </Text>
+                <Text style={styles.imageNumberText}>{index + 1}</Text>
               </View>
+
               <TouchableOpacity
                 style={styles.removeButton}
                 onPress={() => removeImage(item.uri)}
-                disabled={loading}
+                disabled={loading || analyzing}
               >
                 <Text style={styles.removeButtonText}>×</Text>
               </TouchableOpacity>
@@ -419,21 +564,77 @@ export default function ReportScreen() {
       )}
 
       <Text style={styles.label}>Issue description</Text>
+
       <TextInput
         style={styles.textArea}
         placeholder="Describe the problem and where you noticed it..."
         placeholderTextColor={COLORS.muted}
         value={description}
-        onChangeText={setDescription}
+        onChangeText={(value) => {
+          setDescription(value);
+          setAnalysis(null);
+        }}
         multiline
         maxLength={2000}
         textAlignVertical="top"
+        editable={!loading && !analyzing}
       />
-      <Text style={styles.counter}>
-        {description.length}/2000
+
+      <Text style={styles.counter}>{description.length}/2000</Text>
+
+      <TouchableOpacity
+        style={[
+          styles.aiButton,
+          analyzing && styles.disabledButton,
+        ]}
+        onPress={analyseReport}
+        disabled={loading || analyzing}
+      >
+        {analyzing ? (
+          <View style={styles.loadingRow}>
+            <ActivityIndicator color={COLORS.white} />
+            <Text style={styles.aiButtonText}>  Analysing evidence...</Text>
+          </View>
+        ) : (
+          <Text style={styles.aiButtonText}>✦ Analyse with AI</Text>
+        )}
+      </TouchableOpacity>
+
+      <Text style={styles.aiHint}>
+        AI will examine your description and all selected photographs together.
+        You can review its suggestions before submitting.
       </Text>
 
+      {analysis && (
+        <View style={styles.analysisCard}>
+          <Text style={styles.analysisHeading}>AI Analysis Result</Text>
+
+          <Text style={styles.analysisLabel}>Summary</Text>
+          <Text style={styles.analysisText}>{analysis.summary}</Text>
+
+          <Text style={styles.analysisLabel}>Suggested action</Text>
+          <Text style={styles.analysisText}>
+            {analysis.recommendedAction}
+          </Text>
+
+          <View style={styles.analysisMeta}>
+            <Text style={styles.analysisMetaText}>
+              Confidence: {analysis.confidence}
+            </Text>
+          </View>
+
+          <TouchableOpacity
+            style={styles.applyButton}
+            onPress={applySuggestions}
+            disabled={loading}
+          >
+            <Text style={styles.applyButtonText}>Apply AI Suggestions</Text>
+          </TouchableOpacity>
+        </View>
+      )}
+
       <Text style={styles.label}>Issue category</Text>
+
       <View style={styles.chipContainer}>
         {CATEGORIES.map((item) => (
           <TouchableOpacity
@@ -443,7 +644,7 @@ export default function ReportScreen() {
               category === item && styles.selectedChip,
             ]}
             onPress={() => setCategory(item)}
-            disabled={loading}
+            disabled={loading || analyzing}
           >
             <Text
               style={[
@@ -458,6 +659,7 @@ export default function ReportScreen() {
       </View>
 
       <Text style={styles.label}>Severity</Text>
+
       <View style={styles.chipContainer}>
         {SEVERITIES.map((item) => (
           <TouchableOpacity
@@ -467,7 +669,7 @@ export default function ReportScreen() {
               severity === item && styles.selectedChip,
             ]}
             onPress={() => setSeverity(item)}
-            disabled={loading}
+            disabled={loading || analyzing}
           >
             <Text
               style={[
@@ -482,18 +684,17 @@ export default function ReportScreen() {
       </View>
 
       <Text style={styles.label}>Issue location</Text>
+
       <TouchableOpacity
         style={styles.locationButton}
         onPress={captureLocation}
-        disabled={locationLoading || loading}
+        disabled={locationLoading || loading || analyzing}
       >
         {locationLoading ? (
           <ActivityIndicator color={COLORS.primary} />
         ) : (
           <Text style={styles.locationButtonText}>
-            {location
-              ? "Update GPS Location"
-              : "Capture Current Location"}
+            {location ? "Update GPS Location" : "Capture Current Location"}
           </Text>
         )}
       </TouchableOpacity>
@@ -508,22 +709,18 @@ export default function ReportScreen() {
       <TouchableOpacity
         style={[
           styles.submitButton,
-          loading && styles.disabledButton,
+          (loading || analyzing) && styles.disabledButton,
         ]}
         onPress={submitReport}
-        disabled={loading}
+        disabled={loading || analyzing}
       >
         {loading ? (
           <View style={styles.loadingRow}>
             <ActivityIndicator color={COLORS.white} />
-            <Text style={styles.submitButtonText}>
-              {"  "}Submitting report...
-            </Text>
+            <Text style={styles.submitButtonText}>  Submitting report...</Text>
           </View>
         ) : (
-          <Text style={styles.submitButtonText}>
-            Submit Report
-          </Text>
+          <Text style={styles.submitButtonText}>Submit Report</Text>
         )}
       </TouchableOpacity>
     </ScrollView>
@@ -591,7 +788,7 @@ const styles = StyleSheet.create({
     marginTop: 14,
   },
   imageItem: {
-    width: "30%",
+    width: "29%",
     aspectRatio: 1,
     position: "relative",
   },
@@ -648,6 +845,70 @@ const styles = StyleSheet.create({
     color: COLORS.muted,
     marginTop: 5,
     fontSize: 12,
+  },
+  aiButton: {
+    marginTop: 16,
+    padding: 15,
+    borderRadius: 10,
+    alignItems: "center",
+    backgroundColor: COLORS.primaryDark,
+  },
+  aiButtonText: {
+    color: COLORS.white,
+    fontWeight: "700",
+    fontSize: 15,
+  },
+  aiHint: {
+    color: COLORS.muted,
+    fontSize: 12,
+    lineHeight: 18,
+    marginTop: 8,
+  },
+  analysisCard: {
+    marginTop: 18,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: 12,
+    backgroundColor: COLORS.surface,
+  },
+  analysisHeading: {
+    fontSize: 17,
+    fontWeight: "700",
+    color: COLORS.primary,
+    marginBottom: 12,
+  },
+  analysisLabel: {
+    color: COLORS.text,
+    fontSize: 13,
+    fontWeight: "700",
+    marginTop: 10,
+    marginBottom: 4,
+  },
+  analysisText: {
+    color: COLORS.muted,
+    fontSize: 14,
+    lineHeight: 21,
+  },
+  analysisMeta: {
+    marginTop: 14,
+  },
+  analysisMetaText: {
+    color: COLORS.primary,
+    fontSize: 12,
+    fontWeight: "700",
+    textTransform: "capitalize",
+  },
+  applyButton: {
+    marginTop: 16,
+    padding: 13,
+    borderRadius: 9,
+    backgroundColor: COLORS.primary,
+    alignItems: "center",
+  },
+  applyButtonText: {
+    color: COLORS.white,
+    fontWeight: "700",
   },
   chipContainer: {
     flexDirection: "row",
