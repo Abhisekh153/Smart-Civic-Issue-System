@@ -39,7 +39,7 @@ type AIAnalysis = {
   summary: string;
   suggestedDescription: string;
   recommendedAction: string;
-  confidence: "low" | "medium" | "high";
+  confidence: number;
 };
 
 export default function ReportScreen() {
@@ -410,162 +410,203 @@ if (!data?.success) {
     setAnalysis(null);
   };
 
-  const submitReport = async () => {
-    if (!description.trim() && images.length === 0) {
-      Alert.alert(
-        "Report details required",
-        "Please enter a description or attach at least one image.",
-      );
-      return;
+  
+const submitReport = async () => {
+  if (loading || analyzing) return;
+
+  if (!description.trim() && images.length === 0) {
+    Alert.alert(
+      "Report details required",
+      "Please enter a description or attach at least one image.",
+    );
+    return;
+  }
+
+  if (description.trim().length > 2000) {
+    Alert.alert(
+      "Description too long",
+      "Please keep the description under 2000 characters.",
+    );
+    return;
+  }
+
+  setLoading(true);
+
+  const uploadedPaths: string[] = [];
+  let reportId: string | null = null;
+
+  try {
+    const {
+      data: { user },
+      error: userError,
+    } = await supabase.auth.getUser();
+
+    if (userError || !user) {
+      throw new Error("Please log in again before submitting.");
     }
 
-    if (description.trim().length > 2000) {
-      Alert.alert(
-        "Description too long",
-        "Please keep the description under 2000 characters.",
-      );
-      return;
-    }
+    // 1. Create the report record.
+    const { data: report, error: reportError } = await supabase
+      .from("civic_reports")
+      .insert({
+        user_id: user.id,
+        description: description.trim() || null,
+        image_path: images.length > 0 ? "pending" : null,
+        latitude: location?.coords.latitude ?? null,
+        longitude: location?.coords.longitude ?? null,
+        category,
+        severity,
+        status: "submitted",
+      })
+      .select("id")
+      .single();
 
-    setLoading(true);
+    if (reportError) throw reportError;
 
-    const uploadedPaths: string[] = [];
-    let reportId: string | null = null;
+    reportId = report.id;
 
-    try {
-      const {
-        data: { user },
-        error: userError,
-      } = await supabase.auth.getUser();
+    console.log("Report created:", reportId);
 
-      if (userError || !user) {
-        throw new Error("Please log in again before submitting.");
+    // 2. Upload all selected images.
+    const imageRows: {
+      report_id: string;
+      user_id: string;
+      image_path: string;
+      sort_order: number;
+    }[] = [];
+
+    for (let index = 0; index < images.length; index++) {
+      const image = images[index];
+
+      const base64 = await FileSystem.readAsStringAsync(image.uri, {
+        encoding: FileSystem.EncodingType.Base64,
+      });
+
+      if (!base64) {
+        throw new Error(`Photo ${index + 1} is empty.`);
       }
 
-      const { data: report, error: reportError } = await supabase
-        .from("civic_reports")
-        .insert({
-          user_id: user.id,
-          description: description.trim() || null,
+      const binary = atob(base64);
+      const bytes = new Uint8Array(binary.length);
 
-          // The database requires a non-null image_path for photo-only reports.
-          image_path: images.length > 0 ? "pending" : null,
+      for (let i = 0; i < binary.length; i++) {
+        bytes[i] = binary.charCodeAt(i);
+      }
 
-          latitude: location?.coords.latitude ?? null,
-          longitude: location?.coords.longitude ?? null,
-          category,
-          severity,
-          status: "submitted",
-        })
-        .select("id")
-        .single();
+      const mimeType = (image.mimeType || "image/jpeg")
+        .split(";")[0]
+        .trim()
+        .toLowerCase();
 
-      if (reportError) throw reportError;
+      const extension =
+        mimeType === "image/png"
+          ? "png"
+          : mimeType === "image/webp"
+            ? "webp"
+            : mimeType === "image/jpeg"
+              ? "jpg"
+              : null;
 
-      reportId = report.id;
+      if (!extension) {
+        throw new Error(
+          `Photo ${index + 1} has an unsupported format.`,
+        );
+      }
 
-      const imageRows: {
-        report_id: string;
-        user_id: string;
-        image_path: string;
-        sort_order: number;
-      }[] = [];
+      const arrayBuffer = new ArrayBuffer(bytes.length);
+      new Uint8Array(arrayBuffer).set(bytes);
 
-      for (let index = 0; index < images.length; index++) {
-        const image = images[index];
-        const response = await fetch(image.uri);
+      const path =
+        `${user.id}/${report.id}/${Date.now()}-${index}.${extension}`;
 
-        if (!response.ok) {
-          throw new Error(`Could not read photo ${index + 1}.`);
-        }
-
-        const blob = await response.blob();
-        const mimeType = image.mimeType || "image/jpeg";
-
-        const extension =
-          mimeType === "image/png"
-            ? "png"
-            : mimeType === "image/webp"
-              ? "webp"
-              : "jpg";
-
-        const path =
-          `${user.id}/${report.id}/${Date.now()}-${index}.${extension}`;
-
-        const { error: uploadError } = await supabase.storage
-          .from(BUCKET)
-          .upload(path, blob, {
-            contentType: mimeType,
-            upsert: false,
-          });
-
-        if (uploadError) throw uploadError;
-
-        uploadedPaths.push(path);
-
-        imageRows.push({
-          report_id: report.id,
-          user_id: user.id,
-          image_path: path,
-          sort_order: index,
+      const { error: uploadError } = await supabase.storage
+        .from(BUCKET)
+        .upload(path, arrayBuffer, {
+          contentType: mimeType,
+          upsert: false,
         });
-      }
 
-      if (imageRows.length > 0) {
-        const { error: imageInsertError } = await supabase
-          .from("civic_report_images")
-          .insert(imageRows);
+      if (uploadError) throw uploadError;
 
-        if (imageInsertError) throw imageInsertError;
+      uploadedPaths.push(path);
 
-        // Store the first image in the legacy report column too.
-        const { error: updateError } = await supabase
-          .from("civic_reports")
-          .update({ image_path: uploadedPaths[0] })
-          .eq("id", report.id);
+      imageRows.push({
+        report_id: report.id,
+        user_id: user.id,
+        image_path: path,
+        sort_order: index,
+      });
 
-        if (updateError) throw updateError;
-      }
-
-      Alert.alert(
-        "Report submitted",
-        `Your report and ${images.length} photo(s) have been submitted successfully.`,
-        [{ text: "OK", onPress: resetForm }],
-      );
-    } catch (error) {
-      console.error("Report submission error:", error);
-
-      if (uploadedPaths.length > 0) {
-        const { error: cleanupError } = await supabase.storage
-          .from(BUCKET)
-          .remove(uploadedPaths);
-
-        if (cleanupError) {
-          console.warn("Image cleanup failed:", cleanupError);
-        }
-      }
-
-      if (reportId) {
-        const { error: reportCleanupError } = await supabase
-          .from("civic_reports")
-          .delete()
-          .eq("id", reportId);
-
-        if (reportCleanupError) {
-          console.warn("Incomplete report cleanup failed:", reportCleanupError);
-        }
-      }
-
-      Alert.alert(
-        "Submission failed",
-        error instanceof Error
-          ? error.message
-          : "Something went wrong while submitting your report.",
-      );
-    } finally {
-      setLoading(false);
+      console.log(`Permanent photo ${index + 1} uploaded:`, path);
     }
-  };
+
+    // 3. Link uploaded images to the report.
+    if (imageRows.length > 0) {
+      const { error: imageInsertError } = await supabase
+        .from("civic_report_images")
+        .insert(imageRows);
+
+      if (imageInsertError) throw imageInsertError;
+
+      // Keep the first image in the legacy image_path column.
+      const { error: updateError } = await supabase
+        .from("civic_reports")
+        .update({ image_path: uploadedPaths[0] })
+        .eq("id", report.id)
+        .eq("user_id", user.id);
+
+      if (updateError) throw updateError;
+    }
+
+    console.log("Report submission completed:", report.id);
+
+    Alert.alert(
+      "Report submitted successfully",
+      `Your report has been saved with ${images.length} photo(s). You can view it under My Reports.`,
+      [
+        {
+          text: "OK",
+          onPress: resetForm,
+        },
+      ],
+    );
+  } catch (error) {
+    console.error("Report submission error:", error);
+
+    // Remove uploaded storage objects if submission failed.
+    if (uploadedPaths.length > 0) {
+      const { error: cleanupError } = await supabase.storage
+        .from(BUCKET)
+        .remove(uploadedPaths);
+
+      if (cleanupError) {
+        console.error("Image cleanup failed:", cleanupError);
+      }
+    }
+
+    // Delete the incomplete report. Its image rows are cascade-deleted.
+    if (reportId) {
+      const { error: deleteError } = await supabase
+        .from("civic_reports")
+        .delete()
+        .eq("id", reportId);
+
+      if (deleteError) {
+        console.error("Incomplete report cleanup failed:", deleteError);
+      }
+    }
+
+    Alert.alert(
+      "Submission failed",
+      error instanceof Error
+        ? error.message
+        : "Something went wrong while submitting your report.",
+    );
+  } finally {
+    setLoading(false);
+  }
+};
+
 
   return (
     <ScrollView
